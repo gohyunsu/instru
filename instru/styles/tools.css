@@ -906,22 +906,9 @@ button:focus-visible {
 }
 
 .library-item strong,
-.library-item small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .library-item strong {
   font-size: 13px;
   font-weight: 680;
-}
-
-.library-item small {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 10px;
 }
 
 .library-item svg {

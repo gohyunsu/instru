@@ -593,8 +593,6 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
 
   return {
     title: scoreTitle(scoreElement, fallbackName),
-    arranger: directChildren(scoreElement, "metaTag")
-      .find((tag) => tag.getAttribute("name") === "arranger")?.textContent?.trim() ?? "",
     sourceName: fallbackName,
     division,
     tempoMap,

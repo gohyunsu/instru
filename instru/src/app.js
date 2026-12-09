@@ -9,7 +9,7 @@ import {
   midiToFrequency,
   midiToNote,
 } from "./music.js";
-import { readMuseScoreFile } from "./musescore-parser.js?v=practice-data-1";
+import { readMuseScoreFile } from "./musescore-parser.js?v=practice-data-2";
 import { PianoKeyboard } from "./piano.js?v=piano-1";
 import { VerticalPitchGraph } from "./pitch-graph.js";
 import { PitchStabilizer } from "./pitch-stabilizer.js";
@@ -853,12 +853,7 @@ function renderScore(parsedScore) {
   if (state.mode === "score") {
     scoreMediaSession.setScore(elements.scoreTitle.textContent, score.duration);
   }
-  elements.scoreMeta.textContent = [
-    formatTime(score.duration),
-    score.sourceName === "englishman-in-new-york.mscz" && score.arranger
-      ? `Transcription: ${score.arranger}`
-      : "",
-  ].filter(Boolean).join(" · ");
+  elements.scoreMeta.textContent = formatTime(score.duration);
   elements.scoreProgress.max = String(score.duration);
   elements.scoreProgress.value = "0";
   elements.scoreCurrentTime.textContent = "0:00";
@@ -987,13 +982,10 @@ function renderLibrary() {
     button.className = "library-item";
     const isPracticing = practiceRank(score) >= 0;
     if (isPracticing) button.classList.add("is-practicing");
-    const copy = document.createElement("div");
     const heading = document.createElement("div");
     heading.className = "library-item-heading";
     const title = document.createElement("strong");
-    const detail = document.createElement("small");
     title.textContent = score.name;
-    detail.textContent = score.credit || "Practice score";
     heading.append(title);
     if (isPracticing) {
       const badge = document.createElement("span");
@@ -1001,8 +993,7 @@ function renderLibrary() {
       badge.textContent = "Practicing";
       heading.append(badge);
     }
-    copy.append(heading, detail);
-    button.append(copy);
+    button.append(heading);
     button.insertAdjacentHTML(
       "beforeend",
       '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"></path></svg>',

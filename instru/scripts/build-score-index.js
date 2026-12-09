@@ -67,9 +67,6 @@ for await (const line of output) {
     path: `assets/scores/${publicFile}`,
     format: "json",
     size: bytes.length,
-    ...(slug === "englishman-in-new-york" && score.arranger
-      ? { credit: `Transcription: ${score.arranger}` }
-      : {}),
   });
 }
 
