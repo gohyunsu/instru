@@ -9,13 +9,13 @@ import {
   midiToFrequency,
   midiToNote,
 } from "./music.js";
-import { readMuseScoreFile } from "./musescore-parser.js?v=practice-data-2";
+import { readMuseScoreFile } from "./musescore-parser.js?v=written-notation-5";
 import { PianoKeyboard } from "./piano.js?v=piano-1";
 import { VerticalPitchGraph } from "./pitch-graph.js";
 import { PitchStabilizer } from "./pitch-stabilizer.js";
 import { measureIndexAtPosition } from "./score-lyrics.js";
 import { ScoreMediaSession } from "./score-media-session.js?v=media-1";
-import { LiveScoreNotation } from "./score-notation.js?v=hold-1";
+import { LiveScoreNotation } from "./score-notation.js?v=written-notation-5";
 import {
   decibelsToGain,
   MuseScorePlayer,
@@ -74,13 +74,11 @@ const elements = {
   scorePlayerPanel: document.querySelector("#scorePlayerPanel"),
   replaceScoreButton: document.querySelector("#replaceScoreButton"),
   scoreTitle: document.querySelector("#scoreTitle"),
-  scoreMeta: document.querySelector("#scoreMeta"),
   liveScorePanel: document.querySelector("#liveScorePanel"),
   scoreNotation: document.querySelector("#scoreNotation"),
   scoreNotationCount: document.querySelector("#scoreNotationCount"),
   scoreMeasureInput: document.querySelector("#scoreMeasureInput"),
   scoreMeasureTotal: document.querySelector("#scoreMeasureTotal"),
-  playbackVisualizer: document.querySelector("#playbackVisualizer"),
   scorePlayButton: document.querySelector("#scorePlayButton"),
   scoreLoopButton: document.querySelector("#scoreLoopButton"),
   scoreProgress: document.querySelector("#scoreProgress"),
@@ -165,39 +163,6 @@ scoreNotation.setHoldHandlers({
   onStart: (position, partId) => scorePlayer.previewAt(position, partId).catch(() => {}),
   onEnd: () => scorePlayer.stopPreview(),
 });
-
-const visualizerBars = Array.from({ length: 21 }, () => {
-  const bar = document.createElement("span");
-  bar.className = "visualizer-bar";
-  return bar;
-});
-const visualizerLevels = visualizerBars.map(() => 0);
-const silentVisualizerLevels = visualizerBars.map(() => 0);
-elements.playbackVisualizer.replaceChildren(...visualizerBars);
-
-function renderPlaybackVisualizer() {
-  const targets =
-    scorePlayer.playing
-      ? scorePlayer.visualizationLevels(visualizerBars.length)
-      : silentVisualizerLevels;
-
-  for (let index = 0; index < visualizerBars.length; index += 1) {
-    const target = targets[index] ?? 0;
-    const response = target > visualizerLevels[index] ? 0.48 : 0.16;
-    visualizerLevels[index] +=
-      (target - visualizerLevels[index]) * response;
-    const level = 0.1 + visualizerLevels[index] * 0.9;
-    visualizerBars[index].style.setProperty(
-      "--visualizer-level",
-      level.toFixed(3),
-    );
-    visualizerBars[index].style.opacity = String(
-      0.28 + visualizerLevels[index] * 0.72,
-    );
-  }
-  requestAnimationFrame(renderPlaybackVisualizer);
-}
-requestAnimationFrame(renderPlaybackVisualizer);
 
 function formatTime(seconds) {
   const safeSeconds = Math.max(0, Math.floor(seconds || 0));
@@ -727,119 +692,29 @@ function setPartEnabled(button, part, input, output, enabled) {
   updatePartMixerControl(button, input, output);
 }
 
-function setPartVolumeDecibels(partId, decibels) {
-  const button = [...elements.partList.querySelectorAll(".part-toggle")]
-    .find((candidate) => candidate.dataset.partId === partId);
-  const row = button?.closest(".part-row");
-  const input = row?.querySelector(".part-volume");
-  const output = row?.querySelector(".part-volume-value");
-  if (!button || !input || !output) return;
-  input.value = String(decibels);
-  scorePlayer.setPartVolume(partId, decibelsToGain(decibels));
-  updatePartMixerControl(button, input, output);
-}
-
-function setScorePart(partId, { vibrate = true } = {}) {
+function setScorePart(partId) {
+  if (state.selectedPartId === partId) return;
   scoreNotation.cancelHold();
-  const previousPartId = state.selectedPartId;
-  const nextPartId = state.selectedPartId === partId ? null : partId;
-  state.selectedPartId = nextPartId;
-
-  if (previousPartId && previousPartId !== nextPartId) {
-    setPartVolumeDecibels(previousPartId, 0);
+  state.selectedPartId = partId;
+  for (const button of elements.partList.querySelectorAll(".part-select")) {
+    button.setAttribute("aria-current", String(button.dataset.partId === partId));
   }
-  if (nextPartId && nextPartId !== previousPartId) {
-    setPartVolumeDecibels(nextPartId, PART_VOLUME_MAX_DB);
-  }
-
-  for (const button of elements.partList.querySelectorAll(".part-toggle")) {
-    const selected = button.dataset.partId === nextPartId;
-    button.classList.toggle("is-score-source", selected);
-    button.setAttribute("aria-current", selected ? "true" : "false");
-  }
-
-  if (nextPartId) {
-    scoreNotation.setPart(nextPartId);
-    if (vibrate) {
-      navigator.vibrate?.(12);
-    }
-  } else {
-    scoreNotation.setPart(null);
-  }
-  elements.liveScorePanel.hidden = !nextPartId;
+  scoreNotation.setPart(partId);
+  elements.liveScorePanel.hidden = !partId;
 }
 
 function bindPartControl(button, part, input, output) {
-  const longPressDuration = 520;
-  let longPressTimer = null;
-  let longPressed = false;
-  let pointerOrigin = null;
-
-  const cancelLongPress = () => {
-    if (longPressTimer) {
-      window.clearTimeout(longPressTimer);
-      longPressTimer = null;
-    }
-  };
-
-  button.addEventListener("pointerdown", (event) => {
-    if (event.pointerType === "mouse" && event.button !== 0) {
-      return;
-    }
-    longPressed = false;
-    pointerOrigin = { x: event.clientX, y: event.clientY };
-    longPressTimer = window.setTimeout(() => {
-      longPressTimer = null;
-      longPressed = true;
-      setScorePart(part.id);
-    }, longPressDuration);
-  });
-  button.addEventListener("pointermove", (event) => {
-    if (
-      pointerOrigin &&
-      Math.hypot(
-        event.clientX - pointerOrigin.x,
-        event.clientY - pointerOrigin.y,
-      ) > 10
-    ) {
-      cancelLongPress();
-    }
-  });
-  for (const eventName of ["pointerup", "pointercancel", "pointerleave"]) {
-    button.addEventListener(eventName, cancelLongPress);
-  }
-  button.addEventListener("contextmenu", (event) => event.preventDefault());
-  button.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && event.shiftKey) {
-      event.preventDefault();
-      setScorePart(part.id);
-    }
-  });
-  button.addEventListener("click", (event) => {
-    if (longPressed) {
-      event.preventDefault();
-      longPressed = false;
-      return;
-    }
-    setPartEnabled(
-      button,
-      part,
-      input,
-      output,
-      !button.classList.contains("is-enabled"),
-    );
+  button.addEventListener("click", () => {
+    const enabled = !button.classList.contains("is-enabled");
+    setPartEnabled(button, part, input, output, enabled);
+    button.textContent = enabled ? "Mute" : "Unmute";
   });
 
   input.addEventListener("input", () => {
-    const decibels = Number(input.value);
-    scorePlayer.setPartVolume(
-      part.id,
-      decibelsToGain(decibels),
-    );
+    scorePlayer.setPartVolume(part.id, decibelsToGain(Number(input.value)));
     updatePartMixerControl(button, input, output);
   });
 }
-
 function renderScore(parsedScore) {
   const score = {
     ...parsedScore,
@@ -853,7 +728,6 @@ function renderScore(parsedScore) {
   if (state.mode === "score") {
     scoreMediaSession.setScore(elements.scoreTitle.textContent, score.duration);
   }
-  elements.scoreMeta.textContent = formatTime(score.duration);
   elements.scoreProgress.max = String(score.duration);
   elements.scoreProgress.value = "0";
   elements.scoreCurrentTime.textContent = "0:00";
@@ -864,21 +738,21 @@ function renderScore(parsedScore) {
     const row = document.createElement("div");
     row.className = "part-row";
     const button = document.createElement("button");
-    const name = document.createElement("span");
+    const select = document.createElement("button");
     const input = document.createElement("input");
     const output = document.createElement("output");
     button.type = "button";
     button.className = "part-toggle is-enabled";
-    name.className = "part-name";
-    name.textContent = part.name;
-    button.append(name);
-    button.dataset.partId = part.id;
+    button.textContent = "Mute";
+    button.setAttribute("aria-label", `Audio for ${part.name}`);
     button.setAttribute("aria-pressed", "true");
-    button.setAttribute("aria-current", "false");
-    button.setAttribute(
-      "aria-label",
-      `${part.name}. Tap to mute or unmute. Hold to open its score and lyrics.`,
-    );
+    select.type = "button";
+    select.className = "part-select";
+    select.dataset.partId = part.id;
+    select.textContent = part.name;
+    select.setAttribute("aria-label", `Show ${part.name} notation`);
+    select.setAttribute("aria-current", "false");
+    select.addEventListener("click", () => setScorePart(part.id));
     input.id = `part-volume-${index + 1}`;
     input.className = "part-volume";
     input.type = "range";
@@ -892,7 +766,15 @@ function renderScore(parsedScore) {
     output.setAttribute("for", input.id);
     output.textContent = "0 dB";
     bindPartControl(button, part, input, output);
-    row.append(button, input, output);
+    if (part.notationOnly) {
+      row.classList.add("is-notation-only");
+      const hint = document.createElement("span");
+      hint.className = "part-notation-only";
+      hint.textContent = "Notation only";
+      row.append(select, hint);
+    } else {
+      row.append(select, input, output, button);
+    }
     elements.partList.append(row);
   }
 
@@ -900,11 +782,10 @@ function renderScore(parsedScore) {
   elements.scoreImport.hidden = true;
   elements.scorePlayerPanel.hidden = false;
   elements.liveScorePanel.hidden = true;
-  elements.playbackVisualizer.hidden = false;
   scoreNotation.setScore(score);
   const initialPart = preferredNotationPart(score);
   if (initialPart) {
-    setScorePart(initialPart.id, { vibrate: false });
+    setScorePart(initialPart.id);
   }
   setScoreMessage("");
   if (state.mode === "score") {

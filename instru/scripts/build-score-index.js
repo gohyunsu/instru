@@ -26,11 +26,16 @@ function asElement(element) {
     getAttribute(name) {
       return Object.hasOwn(element.attributes, name) ? element.attributes[name] : null;
     },
-    *getElementsByTagName(name) {
-      for (const child of this.childNodes) {
-        if (child.tagName === name) yield child;
-        yield* child.getElementsByTagName(name);
+    getElementsByTagName(name) {
+      const matches = [];
+      function collect(nodes) {
+        for (const node of nodes) {
+          if (node.tagName === name) matches.push(node);
+          collect(node.childNodes);
+        }
       }
+      collect(this.childNodes);
+      return matches;
     },
   };
 }

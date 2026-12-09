@@ -151,14 +151,7 @@ export function preferredTenorPart(parts = []) {
   );
 }
 
-function staffClef(staff) {
-  const clef = staff?.getElementsByTagName("Clef")[0];
-  if (!clef) {
-    return null;
-  }
-  const type =
-    childText(clef, "concertClefType") ||
-    childText(clef, "transposingClefType");
+function clefForType(type) {
   if (type.startsWith("F")) {
     return type.includes("8vb") ? "bass-8vb" : "bass";
   }
@@ -172,6 +165,15 @@ function staffClef(staff) {
     return "treble";
   }
   return null;
+}
+
+function readClef(clef) {
+  return clefForType(childText(clef, "concertClefType") || childText(clef, "transposingClefType"));
+}
+
+function staffClef(staff) {
+  const firstMeasure = staff && directChild(staff, "Measure");
+  return readClef(firstMeasure?.getElementsByTagName("Clef")[0]);
 }
 
 function parseParts(scoreElement, staffElements) {
@@ -217,7 +219,7 @@ function parseParts(scoreElement, staffElements) {
               ),
             ),
           )
-          .find(Boolean) ?? null,
+          .find(Boolean) ?? partStaffs.map((staff) => clefForType(childText(staff, "defaultClef"))).find(Boolean) ?? null,
       isPercussion:
         isPercussionPartName(rawName, instrumentId) ||
         childText(instrument, "useDrumset") === "1",
@@ -234,6 +236,21 @@ function partForStaff(parts, staffId, fallbackIndex) {
       staffIds: [staffId],
     }
   );
+}
+
+function spannerDestination(element, type, item, measureStarts, division) {
+  const spans = element.tagName === "Spanner" ? [element] : directChildren(element, "Spanner");
+  for (const span of spans) {
+    if (span.getAttribute("type") !== type) continue;
+    const location = directChild(directChild(span, "next") ?? span, "location");
+    if (!location) continue;
+    const delta = Number(childText(location, "measures")) || 0;
+    const fraction = fractionToTicks(childText(location, "fractions"), division) ?? 0;
+    const start = measureStarts[item.measureIndex + delta];
+    if (!Number.isFinite(start)) continue;
+    return start + item.startTick - measureStarts[item.measureIndex] + fraction;
+  }
+  return null;
 }
 
 function hasTieStart(note) {
@@ -329,15 +346,30 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
   const lyrics = [];
   const activeTies = new Map();
   const activeSlurs = new Map();
+  const notation = { notes: [], rests: [], ties: [], slurs: [], tuplets: [], marks: [] };
 
   for (let staffIndex = 0; staffIndex < staffElements.length; staffIndex += 1) {
     const staff = staffElements[staffIndex];
     const staffId = staff.getAttribute("id") || String(staffIndex + 1);
     const part = partForStaff(parts, staffId, staffIndex);
+    const partIndex = parts.indexOf(part);
+    const sourceInstrument = directChildren(scoreElement, "Part")[partIndex];
+    const instrument = directChild(sourceInstrument ?? scoreElement, "Instrument");
+    const drumset = new Map(
+      [...(instrument?.getElementsByTagName("Drum") ?? [])]
+        .map((drum) => [Number(drum.getAttribute("pitch")), drum]),
+    );
     let measureStart = 0;
     let timeNumerator = 4;
     let timeDenominator = 4;
     const measures = directChildren(staff, "Measure");
+    const measureStarts = [];
+    const explicitSpans = [];
+    const hairpins = [];
+    const clefChanges = [];
+    const firstWrittenIndex = notation.notes.length;
+    const notationTies = new Map();
+    const openSlurs = new Map();
 
     for (
       let measureIndex = 0;
@@ -346,6 +378,7 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
     ) {
       const measure = measures[measureIndex];
       const currentMeasureStart = measureStart;
+      measureStarts.push(currentMeasureStart);
       const timeSignature = measure.getElementsByTagName("TimeSig")[0];
       if (timeSignature) {
         timeNumerator = Number(childText(timeSignature, "sigN")) || timeNumerator;
@@ -376,7 +409,8 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
       for (let voiceIndex = 0; voiceIndex < voices.length; voiceIndex += 1) {
         const voice = voices[voiceIndex];
         let cursor = measureStart;
-        let tupletFactor = 1;
+        const tuplets = [];
+        const voiceKey = `${staffId}:${voiceIndex}`;
 
         for (const item of [...voice.childNodes].filter(
           (node) => node.nodeType === 1,
@@ -392,17 +426,24 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
           if (item.tagName === "Tuplet") {
             const actual = Number(childText(item, "actualNotes")) || 1;
             const normal = Number(childText(item, "normalNotes")) || 1;
-            tupletFactor = normal / actual;
+            tuplets.push({ partId: part.id, voiceKey, startTick: cursor, actual, normal });
             continue;
           }
           if (item.tagName === "endTuplet") {
-            tupletFactor = 1;
+            const tuplet = tuplets.pop();
+            if (tuplet && cursor > tuplet.startTick) {
+              notation.tuplets.push({ ...tuplet, endTick: cursor });
+            }
             continue;
           }
 
           if (item.tagName === "Tempo") {
             const beatsPerSecond = Number(childText(item, "tempo"));
             if (beatsPerSecond > 0) {
+              if (staffIndex === 0 && !notation.marks.some((mark) =>
+                mark.type === "tempo" && mark.startTick === cursor)) {
+                notation.marks.push({ type: "tempo", text: String(Math.round(beatsPerSecond * 60)), startTick: cursor });
+              }
               tempoEvents.push({
                 tick: cursor,
                 bpm: beatsPerSecond * 60,
@@ -422,16 +463,56 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
             continue;
           }
 
+          if (!part.isPercussion && item.tagName === "Dynamic") {
+            const text = childText(item, "subtype");
+            if (text) notation.marks.push({ type: "dynamic", text, partId: part.id, startTick: cursor });
+            continue;
+          }
+          if (!part.isPercussion && item.tagName === "Clef") {
+            const clef = readClef(item);
+            if (clef) {
+              clefChanges.push({ startTick: cursor, clef });
+              if (cursor > 0 && childText(item, "isHeader") !== "1") {
+                notation.marks.push({ type: "clef", partId: part.id, startTick: cursor, clef });
+              }
+            }
+            continue;
+          }
+          if (!part.isPercussion && item.tagName === "Spanner" && item.getAttribute("type") === "HairPin") {
+            const shape = directChild(item, "HairPin");
+            if (shape) hairpins.push({ item, startTick: cursor, measureIndex, subtype: childText(shape, "subtype") });
+            continue;
+          }
+          if (staffIndex === 0 && item.tagName === "BarLine") {
+            const subtype = childText(item, "subtype");
+            if (["end", "double", "end-repeat", "start-repeat", "end-start-repeat"].includes(subtype)) {
+              notation.marks.push({ type: "barline", subtype, startTick: cursor });
+            }
+            continue;
+          }
+
           if (item.tagName !== "Chord" && item.tagName !== "Rest") {
             continue;
           }
 
-          const durationTicks =
-            durationToTicks(item, division, measureTicks) * tupletFactor;
+          const tupletFactor = tuplets.reduce((factor, tuplet) => factor * tuplet.normal / tuplet.actual, 1);
+          const durationTicks = durationToTicks(item, division, measureTicks) * tupletFactor;
+          const written = {
+            startTick: cursor,
+            durationTicks,
+            durationType: childText(item, "durationType") || "quarter",
+            dots: Math.max(0, Number(childText(item, "dots")) || 0),
+            partId: part.id,
+            voiceKey,
+            measureIndex,
+          };
 
           if (item.tagName === "Chord") {
             const slur = slurMarkers(item);
-            const slurKey = `${staffId}:${voiceIndex}`;
+            const slurKey = voiceKey;
+            const beamMode = childText(item, "BeamMode");
+            const stemDirection = childText(item, "StemDirection");
+            const articulations = directChildren(item, "Articulation").map((a) => childText(a, "subtype")).filter(Boolean);
             const slurToNext =
               slur.start || (activeSlurs.has(slurKey) && !slur.end);
             if (slur.start) activeSlurs.set(slurKey, true);
@@ -457,12 +538,17 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
                   Number(lyric.getAttribute("no")) ||
                   lyricIndex,
                 syllabic: childText(lyric, "syllabic") || "single",
+                ...(childText(lyric, "ticks_f") ? {
+                  extensionTicks: fractionToTicks(childText(lyric, "ticks_f"), division),
+                } : {}),
                 text,
               });
             }
 
+            let firstWrittenNote = null;
             for (const note of directChildren(item, "Note")) {
-              const midi = Number(childText(note, "pitch"));
+              const pitch = childText(note, "pitch");
+              const midi = pitch === "" ? NaN : Number(pitch);
               if (!Number.isFinite(midi)) {
                 continue;
               }
@@ -474,6 +560,34 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
               const tiedEvent = activeTies.get(tieKey);
               const tiedFromPrevious = hasTiePrevious(note);
               const tiedToNext = hasTieStart(note);
+              if (childText(note, "visible") !== "0" && childText(item, "visible") !== "0") {
+                const symbol = {
+                  accidentalNatural: "♮", accidentalSharp: "♯", accidentalFlat: "♭",
+                  accidentalDoubleSharp: "𝄪", accidentalDoubleFlat: "𝄫",
+                }[childText(directChild(note, "Accidental"), "subtype")];
+                const writtenNote = {
+                  ...written,
+                  id: notation.notes.length,
+                  midi,
+                  tpc,
+                  ...(symbol ? { accidental: symbol } : {}),
+                  ...(beamMode ? { beamMode } : {}),
+                  ...(stemDirection ? { stemDirection } : {}),
+                  ...(!firstWrittenNote && articulations.length ? { articulations } : {}),
+                  ...(part.isPercussion ? {
+                    percussionStep: drumset.has(midi) ? 8 - (Number(childText(drumset.get(midi), "line")) || 0) : 4,
+                    head: childText(note, "head") || childText(drumset.get(midi), "head"),
+                  } : {}),
+                };
+                const previous = notationTies.get(tieKey);
+                if (tiedFromPrevious && previous) {
+                  notation.ties.push({ from: previous.id, to: writtenNote.id, partId: part.id });
+                }
+                if (tiedToNext) notationTies.set(tieKey, writtenNote);
+                else notationTies.delete(tieKey);
+                notation.notes.push(writtenNote);
+                firstWrittenNote ??= writtenNote;
+              }
 
               if (tiedFromPrevious && tiedEvent) {
                 tiedEvent.durationTicks =
@@ -494,6 +608,10 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
                   voiceKey: slurKey,
                   tpc,
                   slurToNext,
+                  ...(!tiedToNext && !tiedFromPrevious &&
+                    articulations.some((type) => type.startsWith("articStaccato"))
+                    ? { staccato: true }
+                    : {}),
                 };
                 events.push(event);
                 if (tiedToNext) {
@@ -505,9 +623,25 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
                 throw new Error("TOO_MANY_NOTES");
               }
             }
+            if (firstWrittenNote) {
+              if (slur.end && openSlurs.has(voiceKey)) {
+                const from = openSlurs.get(voiceKey);
+                notation.slurs.push({ from: from.id, to: firstWrittenNote.id, partId: part.id });
+                openSlurs.delete(voiceKey);
+              }
+              if (slur.start) {
+                const forward = directChildren(item, "Spanner").some((spanner) =>
+                  spanner.getAttribute("type") === "Slur" && directChild(spanner, "next"));
+                if (forward) explicitSpans.push({ item, note: firstWrittenNote });
+                else openSlurs.set(voiceKey, firstWrittenNote);
+              }
+            }
             if (slur.end && !slur.start) activeSlurs.delete(slurKey);
           } else {
             activeSlurs.delete(`${staffId}:${voiceIndex}`);
+            if (childText(item, "visible") !== "0") {
+              notation.rests.push(written);
+            }
           }
 
           cursor += durationTicks;
@@ -528,6 +662,38 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
         });
       }
     }
+    if (clefChanges.length) {
+      clefChanges.sort((left, right) => left.startTick - right.startTick);
+      for (let index = firstWrittenIndex; index < notation.notes.length; index += 1) {
+        const note = notation.notes[index];
+        const clef = clefChanges.findLast((change) => change.startTick <= note.startTick)?.clef;
+        if (clef && clef !== part.clef) note.clef = clef;
+      }
+    }
+    for (const mark of hairpins) {
+      const endTick = spannerDestination(mark.item, "HairPin", mark, measureStarts, division);
+      if (endTick > mark.startTick) {
+        notation.marks.push({
+          type: "hairpin", partId: part.id, startTick: mark.startTick, endTick,
+          diminuendo: mark.subtype === "1" || mark.subtype === "3",
+        });
+      }
+    }
+    if (explicitSpans.length) {
+      const firstAtTick = new Map();
+      for (const note of notation.notes) {
+        if (!note.voiceKey.startsWith(`${staffId}:`)) continue;
+        const key = `${note.voiceKey}:${Math.round(note.startTick)}`;
+        if (!firstAtTick.has(key)) firstAtTick.set(key, note);
+      }
+      for (const { item, note } of explicitSpans) {
+        const tick = spannerDestination(item, "Slur", note, measureStarts, division);
+        const target = tick === null ? null : firstAtTick.get(`${note.voiceKey}:${Math.round(tick)}`);
+        if (target && target.startTick > note.startTick) {
+          notation.slurs.push({ from: note.id, to: target.id, partId: part.id });
+        }
+      }
+    }
   }
 
   const tempoMap = buildTempoMap(tempoEvents, division);
@@ -538,7 +704,11 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
       tempoMap,
       division,
     );
-    event.durationSeconds = Math.max(0.035, endSeconds - event.startSeconds);
+    event.durationSeconds = Math.max(0.035, (endSeconds - event.startSeconds) * (event.staccato ? 0.5 : 1));
+  }
+  for (const note of notation.notes) {
+    note.startSeconds = tickToSeconds(note.startTick, tempoMap, division);
+    note.durationSeconds = tickToSeconds(note.startTick + note.durationTicks, tempoMap, division) - note.startSeconds;
   }
   const percussionPartIds = new Set(
     parts
@@ -573,6 +743,7 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
     .sort((left, right) => left.startSeconds - right.startSeconds);
 
   const duration = Math.max(
+    measures.at(-1)?.endSeconds ?? 0,
     ...playableEvents.map(
       (event) => event.startSeconds + event.durationSeconds,
     ),
@@ -581,13 +752,10 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
     throw new Error("SCORE_TOO_LONG");
   }
 
-  parts = parts
-    .filter((part) => !part.isPercussion)
-    .map((part) => ({
+  parts = parts.map((part) => ({
       ...part,
-      noteCount: playableEvents.filter(
-        (event) => event.partId === part.id,
-      ).length,
+      ...(part.isPercussion ? { notationOnly: true, clef: "percussion" } : {}),
+      noteCount: (part.isPercussion ? notation.notes : playableEvents).filter((event) => event.partId === part.id).length,
     }))
     .filter((part) => part.noteCount > 0);
 
@@ -600,6 +768,7 @@ export function parseMuseScoreDocument(document, fallbackName = "MuseScore") {
     events: playableEvents,
     measures,
     lyrics: playableLyrics,
+    notation,
     duration,
   };
 }

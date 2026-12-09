@@ -933,49 +933,18 @@ button:focus-visible {
 }
 
 .score-import {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 16px;
-  transition:
-    border-color 150ms ease,
-    background 150ms ease;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .score-import.is-dragging {
   border-color: var(--accent);
   background: var(--accent-soft);
-}
-
-.file-icon {
-  width: 30px;
-  height: 30px;
-  fill: none;
-  stroke: var(--accent);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.5;
-}
-
-.score-import h1,
-.score-import p {
-  margin: 0;
-}
-
-.score-import > div {
-  min-width: 0;
-}
-
-.score-import h1 {
-  font-size: 13px;
-  font-weight: 720;
-}
-
-.score-import p {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 10px;
 }
 
 .secondary-button,
@@ -1011,24 +980,13 @@ button:focus-visible {
   min-width: 0;
 }
 
-.score-file-heading h1,
-.score-file-heading p {
-  overflow: hidden;
-  margin: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .score-file-heading h1 {
-  font-size: 18px;
+  margin: 0;
+  font-size: clamp(17px, 3.3vw, 23px);
+  line-height: 1.18;
   font-weight: 720;
-  letter-spacing: -0.025em;
-}
-
-.score-file-heading p {
-  margin-top: 5px;
-  color: var(--muted);
-  font-size: 10px;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
 }
 
 .text-button {
@@ -1047,8 +1005,8 @@ button:focus-visible {
 .score-notation {
   position: relative;
   display: block;
-  min-height: 112px;
-  height: 112px;
+  min-height: 124px;
+  height: 124px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -1068,8 +1026,8 @@ button:focus-visible {
 }
 
 .score-notation.has-lyrics {
-  min-height: 142px;
-  height: 142px;
+  min-height: 154px;
+  height: 154px;
 }
 
 .score-notation.has-timeline {
@@ -1171,7 +1129,7 @@ button:focus-visible {
 }
 
 .notation-clef-octave {
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 700;
 }
 
@@ -1287,57 +1245,25 @@ button:focus-visible {
   margin: 0;
 }
 
-.playback-core {
-  position: relative;
+.score-transport {
   display: grid;
-  min-height: 108px;
-  place-items: center;
-}
-
-.playback-visualizer {
-  position: absolute;
-  inset: 10px 0;
-  display: flex;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(8px, 2.2vw, 16px);
   align-items: center;
-  justify-content: center;
-  gap: clamp(3px, 1.3vw, 6px);
-  pointer-events: none;
+  padding-block: 4px 10px;
+  border-bottom: 1px solid var(--line);
 }
-
-.visualizer-bar {
-  width: 3px;
-  height: 70px;
-  flex: 0 0 3px;
-  border-radius: 999px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--high) 68%, var(--accent)),
-    var(--accent) 48%,
-    color-mix(in srgb, var(--low) 62%, var(--accent))
-  );
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 16%, transparent);
-  transform: scaleY(var(--visualizer-level, 0.1));
-  transform-origin: center;
-  transition:
-    background 180ms ease,
-    opacity 80ms linear;
-  will-change: transform;
-}
-
 .play-button {
-  position: relative;
-  z-index: 1;
   display: grid;
-  width: 60px;
-  height: 60px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   place-items: center;
   border: 0;
-  border-radius: 50%;
+  border-radius: 14px;
   background: var(--button);
   color: var(--button-ink);
   cursor: pointer;
-  box-shadow: 0 12px 26px rgba(31, 43, 36, 0.15);
 }
 
 .play-button svg {
@@ -1365,20 +1291,6 @@ button:focus-visible {
 .seek-control {
   display: grid;
   gap: 7px;
-}
-
-.seek-heading {
-  display: flex;
-  min-height: 28px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.seek-control label {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 650;
 }
 
 .loop-button {
@@ -1444,70 +1356,43 @@ button:focus-visible {
 
 .part-row {
   display: grid;
-  grid-template-columns:
-    minmax(88px, 0.8fr)
-    minmax(64px, 1fr)
-    42px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(42px, 1fr) 40px 59px;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: clamp(4px, 1.4vw, 10px);
 }
 
+.part-select,
 .part-toggle {
-  display: inline-flex;
-  width: 100%;
   min-width: 0;
-  min-height: 34px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 9px;
+  min-height: 36px;
+  padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--muted);
+  color: var(--ink);
   cursor: pointer;
-  font-size: 10px;
-  font-weight: 650;
+  font: 650 11px var(--font);
   touch-action: manipulation;
-  user-select: none;
-  -webkit-touch-callout: none;
 }
 
-.part-name {
-  min-width: 0;
+.part-select {
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.part-toggle::before {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 auto;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  content: "";
-}
-
-.part-toggle.is-enabled {
+.part-select[aria-current="true"] {
   border-color: var(--accent-line);
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.part-toggle.is-enabled::before {
-  border-color: var(--accent);
-  background: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.part-toggle.is-score-source {
-  border-color: var(--accent);
-  box-shadow:
-    0 0 0 2px var(--surface),
-    0 0 0 3px var(--accent-line);
-}
-
+.part-toggle { color: var(--muted); }
+.part-toggle:not(.is-enabled) { color: var(--accent); }
+.part-select:hover,
+.part-toggle:hover { border-color: var(--accent); }
 .part-volume {
   width: 100%;
   min-width: 0;
@@ -1658,3 +1543,46 @@ button:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+.notation-tie,
+.notation-slur,
+.notation-tuplet-line {
+  fill: none;
+  stroke: var(--notation-ink);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+}
+
+.notation-special-barline { stroke: var(--notation-ink); }
+.notation-dot,
+.notation-rest,
+.notation-tuplet,
+.notation-tempo,
+.notation-dynamic { fill: var(--notation-ink); }
+
+.notation-rest {
+  font-family: "Bravura", "Noto Music", "Segoe UI Symbol", serif;
+  font-size: 24px;
+}
+
+.notation-tuplet,
+.notation-tempo,
+.notation-dynamic { font-size: 11px; }
+
+.notation-dynamic {
+  font-family: serif;
+  font-style: italic;
+  font-weight: bold;
+}
+.notation-beam {
+  fill: none;
+  stroke: var(--notation-ink);
+  stroke-width: 2.9;
+  stroke-linecap: butt;
+}
+
+.part-row.is-notation-only { grid-template-columns: minmax(0, 1.15fr) minmax(84px, 1.75fr); }
+.part-notation-only { color: var(--muted); font-size: 10px; }
+
+.notation-clef-context { pointer-events: none; }
+.notation-clef-backplate { fill: var(--notation-paper); }

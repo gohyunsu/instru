@@ -5,8 +5,8 @@ import {
 import { secondsToTick, tickToSeconds } from "./musescore-parser.js";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
-const STAFF_HEIGHT = 112;
-const STAFF_HEIGHT_WITH_LYRICS = 142;
+const STAFF_HEIGHT = 124;
+const STAFF_HEIGHT_WITH_LYRICS = 154;
 const STAFF_GAP = 8;
 const PIXELS_PER_SECOND = 76;
 const PIXELS_PER_QUARTER = 72;
@@ -193,7 +193,7 @@ export function measureHeaderWidth(measure) {
   return MEASURE_ENTRY_OFFSET +
     (measure.timeSignature ? 25 : 0) +
     (measure.keySignature !== null &&
-    measure.keySignature !== undefined ? 25 : 0);
+    measure.keySignature !== undefined ? Math.max(25, Math.abs(measure.keySignature) * 9) : 0);
 }
 
 // Music time stays on a fixed quarter-note scale. Barline and signature room
@@ -201,7 +201,7 @@ export function measureHeaderWidth(measure) {
 export function scoreOffsetForTick(score, tick, beforeBoundary = false) {
   const division = score?.division || 480;
   const target = Math.max(0, Number(tick) || 0);
-  let offset = target / division * PIXELS_PER_QUARTER;
+  let offset = target / division * (score?.pixelsPerQuarter ?? PIXELS_PER_QUARTER);
   for (const measure of score?.measures ?? []) {
     if (!Number.isFinite(measure.startTick)) continue;
     if (measure.startTick > target ||
@@ -212,7 +212,7 @@ export function scoreOffsetForTick(score, tick, beforeBoundary = false) {
 }
 
 function scoreTickForOffset(score, offset) {
-  const pixelsPerTick = PIXELS_PER_QUARTER / (score.division || 480);
+  const pixelsPerTick = (score.pixelsPerQuarter ?? PIXELS_PER_QUARTER) / (score.division || 480);
   const target = Math.max(0, Number(offset) || 0);
   let headerWidth = 0;
   for (const measure of score.measures ?? []) {
@@ -230,6 +230,110 @@ export function keySignatureLabel(count) {
   if (!Number.isFinite(count)) return "";
   if (count === 0) return "♮";
   return `${Math.abs(count)}${count > 0 ? "♯" : "♭"}`;
+}
+
+const KEY_LETTERS = { sharps: "FCGDAEB", flats: "BEADGCF" };
+const KEY_STEPS = {
+  treble: { sharps: [8, 5, 9, 6, 3, 7, 4], flats: [4, 7, 3, 6, 2, 5, 1] },
+  bass: { sharps: [6, 3, 7, 4, 1, 5, 2], flats: [2, 5, 1, 4, 0, 3, -1] },
+};
+const REST_GLYPHS = { quarter: "𝄽", eighth: "𝄾", "16th": "𝄿", "32nd": "𝅀", "64th": "𝅁" };
+const FLAG_COUNTS = { eighth: 1, "16th": 2, "32nd": 3, "64th": 4, "128th": 5 };
+
+function chordKey(note) {
+  return `${note.voiceKey}:${note.startTick}`;
+}
+
+export function writtenBeamGroups(notes, measures, division) {
+  const voices = new Map();
+  const chordStarts = new Set();
+  for (const note of notes) {
+    const key = chordKey(note);
+    if (chordStarts.has(key)) continue;
+    chordStarts.add(key);
+    if (!voices.has(note.voiceKey)) voices.set(note.voiceKey, []);
+    voices.get(note.voiceKey).push(note);
+  }
+  const groups = [];
+  for (const voice of voices.values()) {
+    let group = [];
+    const finish = () => {
+      if (group.length > 1) groups.push(group);
+      group = [];
+    };
+    let beat = division;
+    let measureIndex = -1;
+    for (const note of voice) {
+      while (measureIndex < note.measureIndex) {
+        measureIndex += 1;
+        const meter = measures[measureIndex]?.timeSignature;
+        if (meter) {
+          const [numerator, denominator] = meter.split("/").map(Number);
+          if (numerator > 0 && denominator > 0) {
+            beat = division * 4 / denominator * (denominator === 8 && numerator >= 6 && numerator % 3 === 0 ? 3 : 1);
+          }
+        }
+      }
+      if (!FLAG_COUNTS[note.durationType] || note.beamMode === "no") {
+        finish();
+        continue;
+      }
+      const previous = group.at(-1);
+      const measureStart = measures[note.measureIndex]?.startTick ?? 0;
+      if (previous && (note.beamMode === "begin" || previous.measureIndex !== note.measureIndex ||
+        Math.abs(previous.startTick + previous.durationTicks - note.startTick) > 0.001 ||
+        (!["mid", "end"].includes(note.beamMode) &&
+          Math.floor((note.startTick - measureStart) / beat + 1e-8) !==
+          Math.floor((previous.startTick - measureStart) / beat + 1e-8)))) {
+        finish();
+      }
+      group.push(note);
+      if (note.beamMode === "end") finish();
+    }
+    finish();
+  }
+  return groups;
+}
+
+export function writtenAccidentals(notes, measures, ties) {
+  const symbols = new Map();
+  const tied = new Set(ties.map(({ to }) => to));
+  let measureIndex = -1;
+  let key = 0;
+  const inMeasure = new Map();
+  for (const note of notes) {
+    if (note.percussionStep !== undefined) continue;
+    while (measureIndex < note.measureIndex) {
+      measureIndex += 1;
+      key = measures[measureIndex]?.keySignature ?? key;
+      inMeasure.clear();
+    }
+    const { letter, accidental, octave, symbol } = noteSpelling(note.midi, note.tpc);
+    const writtenPitch = `${note.voiceKey.split(":")[0]}:${letter}${octave}`;
+    const letters = key < 0 ? KEY_LETTERS.flats : KEY_LETTERS.sharps;
+    const fromKey = letters.slice(0, Math.abs(key)).includes(letter) ? Math.sign(key) : 0;
+    const previous = inMeasure.get(writtenPitch) ?? fromKey;
+    if (note.accidental || (!tied.has(note.id) && accidental !== previous)) {
+      symbols.set(note.id, note.accidental || symbol || "♮");
+    }
+    if (!tied.has(note.id) || note.accidental) inMeasure.set(writtenPitch, accidental);
+  }
+  return symbols;
+}
+
+export function lyricSpacing(score, lyrics) {
+  let pixels = PIXELS_PER_QUARTER;
+  const textWidth = (lyric) => Array.from(lyricTokenText(lyric)).length * 5.8;
+  for (let index = 1; index < lyrics.length; index += 1) {
+    const previous = lyrics[index - 1];
+    const next = lyrics[index];
+    const beatDistance = (next.startTick - previous.startTick) / (score.division || 480);
+    if (beatDistance <= 0) continue;
+    const existingGap = scoreOffsetForTick(score, next.startTick) - scoreOffsetForTick(score, previous.startTick);
+    const measureGap = existingGap - beatDistance * PIXELS_PER_QUARTER;
+    pixels = Math.max(pixels, ((textWidth(previous) + textWidth(next)) / 2 + 5 - measureGap) / beatDistance);
+  }
+  return Math.min(196, Math.ceil(pixels));
 }
 
 export function lyricsForPart(score, partId) {
@@ -290,6 +394,7 @@ export class LiveScoreNotation {
     this.countElement = countElement;
     this.onSeek = onSeek;
     this.score = null;
+    this.timelineScore = null;
     this.partId = null;
     this.eventsByPart = new Map();
     this.clefs = new Map();
@@ -319,7 +424,7 @@ export class LiveScoreNotation {
     });
     this.empty = document.createElement("p");
     this.empty.className = "notation-empty";
-    this.empty.textContent = "Hold a part to open";
+    this.empty.textContent = "Select a part to view its notation";
     this.container.replaceChildren(this.svg, this.empty);
 
     this.container.addEventListener("pointerdown", (event) => this.handlePointerDown(event), {
@@ -359,6 +464,7 @@ export class LiveScoreNotation {
   setScore(score) {
     this.cancelHold();
     this.score = score;
+    this.timelineScore = null;
     this.partId = null;
     this.position = 0;
     this.eventsByPart = new Map();
@@ -386,6 +492,7 @@ export class LiveScoreNotation {
     this.cancelHold();
     window.clearTimeout(this.scrollCommitTimer);
     this.score = null;
+    this.timelineScore = null;
     this.partId = null;
     this.eventsByPart.clear();
     this.clefs.clear();
@@ -431,7 +538,7 @@ export class LiveScoreNotation {
     let distance = 12;
     for (const event of this.eventsByPart.get(this.partId) ?? []) {
       const startOffset = Number.isFinite(event.startTick)
-        ? scoreOffsetForTick(this.score, event.startTick)
+        ? scoreOffsetForTick(this.timelineScore ?? this.score, event.startTick)
         : this.offsetForTime(event.startSeconds);
       const nextDistance = Math.abs(startOffset - offset);
       if (nextDistance < distance) {
@@ -504,7 +611,7 @@ export class LiveScoreNotation {
     if (!this.score) {
       this.empty.textContent = "No score";
     } else if (!this.partId) {
-      this.empty.textContent = "Hold a part to open";
+      this.empty.textContent = "Select a part to view its notation";
     }
   }
 
@@ -517,6 +624,7 @@ export class LiveScoreNotation {
   }
 
   handleScroll() {
+    this.updateClefContext();
     if (
       !this.score ||
       !this.partId ||
@@ -542,16 +650,16 @@ export class LiveScoreNotation {
   }
 
   offsetForTime(time) {
-    return scoreOffsetForTime(this.score, time);
+    return scoreOffsetForTime(this.timelineScore ?? this.score, time);
   }
 
   timeForOffset(offset) {
-    return scoreTimeForOffset(this.score, offset);
+    return scoreTimeForOffset(this.timelineScore ?? this.score, offset);
   }
 
   xForTick(tick, beforeBoundary = false) {
     return this.viewportWidth / 2 +
-      scoreOffsetForTick(this.score, tick, beforeBoundary);
+      scoreOffsetForTick(this.timelineScore ?? this.score, tick, beforeBoundary);
   }
 
   xForTimedItem(item) {
@@ -561,7 +669,7 @@ export class LiveScoreNotation {
   }
 
   noteY(event, clef, staffBottom) {
-    const step = staffStepForNote(event.midi, event.tpc, clef);
+    const step = event.percussionStep ?? staffStepForNote(event.midi, event.tpc, event.clef ?? clef);
     return {
       step,
       y: staffBottom - step * (STAFF_GAP / 2),
@@ -569,7 +677,7 @@ export class LiveScoreNotation {
     };
   }
 
-  renderEvent(event, clef, group, staffBottom) {
+  renderEvent(event, clef, group, staffBottom, accidental, beam) {
     const startX = this.xForTimedItem(event);
     const endX = Number.isFinite(event.startTick + event.durationTicks)
       ? this.xForTick(event.startTick + event.durationTicks, true)
@@ -579,7 +687,7 @@ export class LiveScoreNotation {
       class: "notation-event",
     });
 
-    if (endX > startX + 7) {
+    if (!event.durationType && endX > startX + 7) {
       eventGroup.append(
         createSvgElement("line", {
           x1: startX + 5,
@@ -604,7 +712,8 @@ export class LiveScoreNotation {
       );
     }
 
-    if (spelling.symbol) {
+    const glyph = event.durationType ? accidental : spelling.symbol;
+    if (glyph) {
       eventGroup.append(
         createSvgElement(
           "text",
@@ -614,16 +723,24 @@ export class LiveScoreNotation {
             class: "notation-accidental",
             "text-anchor": "middle",
           },
-          spelling.symbol,
+          glyph,
         ),
       );
     }
 
     const quarterLength =
       event.durationTicks / (this.score.division || 480);
-    const wholeNote = quarterLength >= 3.5;
-    const hollowNote = quarterLength >= 1.75;
-    eventGroup.append(
+    const wholeNote = event.durationType
+      ? ["whole", "breve", "longa", "maxima"].includes(event.durationType)
+      : quarterLength >= 3.5;
+    const hollowNote = event.durationType
+      ? wholeNote || event.durationType === "half"
+      : quarterLength >= 1.75;
+    if (event.head === "cross") {
+      eventGroup.append(createSvgElement("path", {
+        d: `M ${startX - 4} ${y - 4} l 8 8 m 0 -8 l -8 8`, class: "notation-stem",
+      }));
+    } else eventGroup.append(
       createSvgElement("ellipse", {
         cx: startX,
         cy: y,
@@ -635,9 +752,10 @@ export class LiveScoreNotation {
     );
 
     if (!wholeNote) {
-      const stemUp = step < 4;
+      const stemUp = beam?.up ?? (event.stemDirection === "up" ||
+        (event.stemDirection !== "down" && step < 4));
       const stemX = startX + (stemUp ? 5 : -5);
-      const stemEndY = y + (stemUp ? -24 : 24);
+      const stemEndY = beam?.y ?? (y + (stemUp ? -24 : 24));
       eventGroup.append(
         createSvgElement("line", {
           x1: stemX,
@@ -648,7 +766,7 @@ export class LiveScoreNotation {
         }),
       );
 
-      const flagCount =
+      const flagCount = beam ? 0 : event.durationType ? FLAG_COUNTS[event.durationType] ?? 0 :
         quarterLength < 0.375 ? 2 : quarterLength < 0.75 ? 1 : 0;
       for (let flag = 0; flag < flagCount; flag += 1) {
         const flagY = stemEndY + (stemUp ? flag * 6 : -flag * 6);
@@ -661,9 +779,129 @@ export class LiveScoreNotation {
         );
       }
     }
+    this.renderDots(eventGroup, startX + 9, step % 2 === 0 ? y - STAFF_GAP / 2 : y, event.dots);
+    for (const articulation of event.articulations ?? []) {
+      const placement = articulation.endsWith("Below") ? 1 : -1;
+      if (articulation.startsWith("articStaccato")) {
+        this.renderDots(eventGroup, startX, y + placement * 9, 1);
+      } else if (articulation === "wiggleSawtooth") {
+        eventGroup.append(createSvgElement("text", {
+          x: startX, y: y - 10, class: "notation-dynamic", "text-anchor": "middle",
+        }, "∿"));
+      }
+    }
 
     group.append(eventGroup);
     this.eventNodes.push({ event, element: eventGroup });
+  }
+
+  renderBeams(group, beamGroups, clef, staffBottom) {
+    const stems = new Map();
+    for (const notes of beamGroups) {
+      const positions = notes.map((note) => this.noteY(note, clef, staffBottom));
+      const up = notes[0].stemDirection === "up" || (notes[0].stemDirection !== "down" &&
+        positions.reduce((total, position) => total + position.step, 0) / notes.length < 4);
+      const offset = up ? 5 : -5;
+      const direction = up ? 1 : -1;
+      const y = (up ? Math.min(...positions.map((p) => p.y)) - 23 : Math.max(...positions.map((p) => p.y)) + 23);
+      const xs = notes.map((note) => this.xForTimedItem(note) + offset);
+      const first = xs[0];
+      const last = xs.at(-1);
+      const slope = clamp((positions.at(-1).y - positions[0].y) * 0.35, -6, 6);
+      const yAt = (x) => y + slope * (x - first) / Math.max(1, last - first);
+      const line = (x1, x2, level) => group.append(createSvgElement("line", {
+        x1, x2, y1: yAt(x1) + direction * level * 4,
+        y2: yAt(x2) + direction * level * 4, class: "notation-beam",
+      }));
+      line(first, last, 0);
+      for (const [index, note] of notes.entries()) {
+        stems.set(chordKey(note), { up, y: yAt(xs[index]) });
+        for (let level = 1; level < FLAG_COUNTS[note.durationType]; level += 1) {
+          const previous = FLAG_COUNTS[notes[index - 1]?.durationType] ?? 0;
+          const next = FLAG_COUNTS[notes[index + 1]?.durationType] ?? 0;
+          if (next > level) line(xs[index], xs[index + 1], level);
+          else if (previous <= level) {
+            const delta = index === notes.length - 1 ? -7 : 7;
+            line(xs[index], xs[index] + delta, level);
+          }
+        }
+      }
+    }
+    return stems;
+  }
+
+  renderDots(group, x, y, count = 0) {
+    for (let dot = 0; dot < Math.min(count, 4); dot += 1) {
+      group.append(createSvgElement("circle", {
+        cx: x + dot * 4, cy: y, r: 1.4, class: "notation-dot",
+      }));
+    }
+  }
+
+  renderRest(rest, group, staffBottom) {
+    const whole = rest.durationType === "whole" || rest.durationType === "measure";
+    const x = whole && rest.durationType === "measure"
+      ? (this.xForTick(rest.startTick) + this.xForTick(rest.startTick + rest.durationTicks, true)) / 2
+      : this.xForTimedItem(rest);
+    const middle = staffBottom - 2 * STAFF_GAP;
+    if (whole || rest.durationType === "half") {
+      group.append(createSvgElement("rect", {
+        x: x - 5,
+        y: whole ? middle - STAFF_GAP : middle - 4,
+        width: 10, height: 4, class: "notation-rest",
+      }));
+    } else {
+      group.append(createSvgElement("text", {
+        x, y: middle + 7, class: "notation-rest", "text-anchor": "middle",
+      }, REST_GLYPHS[rest.durationType] ?? REST_GLYPHS.quarter));
+    }
+    this.renderDots(group, x + 8, middle - 3, rest.dots);
+  }
+
+  renderConnection(group, from, to, clef, staffBottom, tie) {
+    const x1 = this.xForTimedItem(from) + (tie ? 4 : 1);
+    const x2 = this.xForTimedItem(to) - (tie ? 4 : 1);
+    if (x2 <= x1 + 1) return;
+    const first = this.noteY(from, clef, staffBottom);
+    const last = this.noteY(to, clef, staffBottom);
+    const direction = (first.step + last.step) / 2 < 4 ? 1 : -1;
+    const y1 = first.y + direction * (tie ? 6 : 10);
+    const y2 = last.y + direction * (tie ? 6 : 10);
+    const arc = direction * Math.min(tie ? 13 : 23, 5 + (x2 - x1) / 18);
+    group.append(createSvgElement("path", {
+      d: `M ${x1} ${y1} Q ${(x1 + x2) / 2} ${(y1 + y2) / 2 + arc} ${x2} ${y2}`,
+      class: tie ? "notation-tie" : "notation-slur",
+    }));
+  }
+
+  renderClef(group, clef, x, staffTop, staffBottom) {
+    const bass = clef.startsWith("bass");
+    group.append(createSvgElement("text", {
+      x,
+      y: staffTop + (bass ? 25 : 31),
+      class: `notation-clef${bass ? " notation-clef-bass" : ""}`,
+    }, clef === "percussion" ? "‖" : bass ? "𝄢" : "𝄞"));
+    if (/8v[ab]$/.test(clef)) {
+      group.append(createSvgElement("text", {
+        x: x + 11,
+        y: clef.endsWith("8vb") ? staffBottom + 19 : staffTop - 8,
+        class: "notation-clef-octave",
+        "text-anchor": "middle",
+      }, "8"));
+    }
+  }
+
+  updateClefContext() {
+    if (!this.clefOverlay || !this.partId || !this.timelineScore) return;
+    const scroll = this.container.scrollLeft;
+    this.clefOverlay.setAttribute("transform", `translate(${scroll} 0)`);
+    const tick = scoreTickForOffset(this.timelineScore, scroll);
+    const clef = this.clefChanges.findLast((mark) => mark.startTick <= tick)?.clef ?? this.baseClef;
+    if (clef === this.currentClef) return;
+    this.currentClef = clef;
+    this.clefGlyph.replaceChildren();
+    this.renderClef(this.clefGlyph, clef, 9, this.staffTop, this.staffBottom);
+    this.clefOverlay.setAttribute("data-clef", clef);
   }
 
   buildTimeline(preservePosition = false) {
@@ -680,12 +918,14 @@ export class LiveScoreNotation {
       280,
       Math.round(this.container.clientWidth || 360),
     );
+    this.partLyrics = lyricsForPart(this.score, this.partId);
+    this.timelineScore = { ...this.score, pixelsPerQuarter: lyricSpacing(this.score, this.partLyrics) };
     const totalWidth =
       this.viewportWidth +
       this.offsetForTime(this.score.duration);
-    const staffTop = 41;
+    const staffTop = 46;
     const staffBottom = staffTop + STAFF_GAP * 4;
-    const startX = this.viewportWidth / 2 - EDGE_INSET;
+    const startX = 0;
     const endX =
       this.viewportWidth / 2 +
       this.offsetForTime(this.score.duration) +
@@ -693,7 +933,6 @@ export class LiveScoreNotation {
     const part = this.score.parts.find(
       (candidate) => candidate.id === this.partId,
     );
-    this.partLyrics = lyricsForPart(this.score, this.partId);
     const timelineHeight = this.partLyrics.length
       ? STAFF_HEIGHT_WITH_LYRICS
       : STAFF_HEIGHT;
@@ -721,32 +960,6 @@ export class LiveScoreNotation {
       );
     }
 
-    group.append(
-      createSvgElement(
-        "text",
-        {
-          x: this.viewportWidth / 2 - 39,
-          y: bassClef ? staffTop + 25 : staffTop + 31,
-          class: `notation-clef notation-clef-${bassClef ? "bass" : "treble"}`,
-        },
-        bassClef ? "𝄢" : "𝄞",
-      ),
-    );
-    if (clef.endsWith("8vb") || clef.endsWith("8va")) {
-      group.append(
-        createSvgElement(
-          "text",
-          {
-            x: this.viewportWidth / 2 - 28,
-            y: clef.endsWith("8vb") ? staffBottom + 10 : staffTop - 5,
-            class: "notation-clef-octave",
-            "text-anchor": "middle",
-          },
-          "8",
-        ),
-      );
-    }
-
     for (const measure of this.score.measures ?? []) {
       const x = Number.isFinite(measure.startTick)
         ? this.xForTick(measure.startTick, true)
@@ -769,25 +982,105 @@ export class LiveScoreNotation {
           measure.number,
         ),
       );
-      if (measure.timeSignature) {
-        group.append(createSvgElement("text", {
-          x: x + 13, y: staffTop + 12, class: "notation-meter",
-        }, measure.timeSignature));
+      let headerX = x + 12;
+      if (clef !== "percussion" && measure.keySignature !== null && measure.keySignature !== undefined) {
+        const count = measure.keySignature;
+        const type = count < 0 ? "flats" : "sharps";
+        const steps = KEY_STEPS[bassClef ? "bass" : "treble"][type];
+        for (const step of steps.slice(0, Math.abs(count))) {
+          group.append(createSvgElement("text", {
+            x: headerX, y: staffBottom - step * STAFF_GAP / 2 + 4,
+            class: "notation-accidental", "text-anchor": "middle",
+          }, count < 0 ? "♭" : "♯"));
+          headerX += 9;
+        }
+        headerX = x + 12 + Math.max(25, Math.abs(count) * 9);
       }
-      if (measure.keySignature !== null && measure.keySignature !== undefined) {
-        group.append(createSvgElement("text", {
-          x: x + 13, y: staffTop + 27, class: "notation-meter",
-        }, keySignatureLabel(measure.keySignature)));
+      if (measure.timeSignature) {
+        for (const [index, number] of measure.timeSignature.split("/").entries()) {
+          group.append(createSvgElement("text", {
+            x: headerX, y: staffTop + 15 + index * 16, class: "notation-meter",
+            "text-anchor": "middle",
+          }, number));
+        }
       }
     }
 
     this.eventNodes = [];
     this.activeNodes.clear();
-    const partEvents = this.eventsByPart.get(this.partId) ?? [];
-    for (const event of partEvents) {
-      this.renderEvent(event, clef, group, staffBottom);
+    const written = this.score.notation;
+    const partEvents = written
+      ? written.notes.filter((note) => note.partId === this.partId)
+        .sort((left, right) => left.startTick - right.startTick)
+      : this.eventsByPart.get(this.partId) ?? [];
+    const accidentals = written ? writtenAccidentals(partEvents, this.score.measures, written.ties) : new Map();
+    const beams = written
+      ? this.renderBeams(group, writtenBeamGroups(partEvents, this.score.measures, this.score.division), clef, staffBottom)
+      : new Map();
+    for (const rest of written?.rests ?? []) {
+      if (rest.partId === this.partId) this.renderRest(rest, group, staffBottom);
     }
-    for (const [index, event] of partEvents.entries()) {
+    for (const event of partEvents) {
+      this.renderEvent(event, clef, group, staffBottom, accidentals.get(event.id),
+        written ? beams.get(chordKey(event)) : undefined);
+    }
+    if (written) {
+      const notesById = new Map(partEvents.map((event) => [event.id, event]));
+      for (const [connections, tie] of [[written.ties, true], [written.slurs, false]]) {
+        for (const { from, to, partId } of connections) {
+          if (partId !== this.partId) continue;
+          const first = notesById.get(from);
+          const last = notesById.get(to);
+          if (first && last) this.renderConnection(group, first, last, clef, staffBottom, tie);
+        }
+      }
+      for (const tuplet of written.tuplets) {
+        if (tuplet.partId !== this.partId) continue;
+        const x1 = this.xForTick(tuplet.startTick);
+        const x2 = this.xForTick(tuplet.endTick, true) - 2;
+        const mid = (x1 + x2) / 2;
+        const y = staffBottom + 13;
+        if (x2 > x1 + 14) {
+          group.append(createSvgElement("path", {
+            d: `M ${x1} ${y - 4} V ${y} H ${mid - 6} M ${mid + 6} ${y} H ${x2} V ${y - 4}`,
+            class: "notation-tuplet-line",
+          }));
+        }
+        group.append(createSvgElement("text", {
+          x: mid, y: y + 3, class: "notation-tuplet", "text-anchor": "middle",
+        }, String(tuplet.actual)));
+      }
+      for (const mark of written.marks) {
+        if (mark.partId && mark.partId !== this.partId) continue;
+        const x = this.xForTick(mark.startTick, mark.type === "barline");
+        if (mark.type === "barline") {
+          for (const [offset, width] of [[-3, 1], [0, mark.subtype === "end" ? 3 : 1]]) {
+            group.append(createSvgElement("line", {
+              x1: x + offset, x2: x + offset, y1: staffTop, y2: staffBottom,
+              class: "notation-special-barline", "stroke-width": width,
+            }));
+          }
+        } else if (mark.type === "clef") {
+          this.renderClef(group, mark.clef, x - 11, staffTop, staffBottom);
+        } else if (mark.type === "hairpin") {
+          const end = this.xForTick(mark.endTick, true);
+          const y = staffBottom + 31;
+          if (end > x + 4) {
+            group.append(createSvgElement("path", {
+              d: mark.diminuendo ? `M ${x} ${y - 5} L ${end} ${y} L ${x} ${y + 5}` :
+                `M ${end} ${y - 5} L ${x} ${y} L ${end} ${y + 5}`,
+              class: "notation-tuplet-line",
+            }));
+          }
+        } else {
+          const isTempo = mark.type === "tempo";
+          group.append(createSvgElement("text", {
+            x: x + 3, y: isTempo ? staffTop - 28 : staffBottom + 31,
+            class: isTempo ? "notation-tempo" : "notation-dynamic",
+          }, isTempo ? `♩ = ${mark.text}` : mark.text));
+        }
+      }
+    } else for (const [index, event] of partEvents.entries()) {
       if (!event.slurToNext || !event.voiceKey) continue;
       const next = partEvents.slice(index + 1).find(
         (candidate) =>
@@ -809,11 +1102,18 @@ export class LiveScoreNotation {
     this.lyricNodes.clear();
     this.activeLyricNode = null;
     for (const lyric of this.partLyrics) {
+      if (lyric.extensionTicks > 0) {
+        const start = this.xForTimedItem(lyric) + Math.max(8, lyric.text.length * 3 + 2);
+        const end = this.xForTick(lyric.startTick + lyric.extensionTicks, true);
+        if (end > start) group.append(createSvgElement("line", {
+          x1: start, x2: end, y1: 139, y2: 139, class: "notation-tuplet-line",
+        }));
+      }
       const lyricElement = createSvgElement(
         "text",
         {
           x: this.xForTimedItem(lyric),
-          y: 125,
+          y: 139,
           class: "notation-lyric",
           "data-lyric-id": lyric.id,
           "text-anchor": "middle",
@@ -829,7 +1129,28 @@ export class LiveScoreNotation {
     this.svg.setAttribute("height", timelineHeight);
     this.svg.style.width = `${totalWidth}px`;
     this.svg.style.height = `${timelineHeight}px`;
-    this.svg.replaceChildren(group);
+    this.staffTop = staffTop;
+    this.staffBottom = staffBottom;
+    this.baseClef = clef;
+    this.currentClef = null;
+    this.clefChanges = (written?.marks ?? [])
+      .filter((mark) => mark.type === "clef" && mark.partId === this.partId)
+      .sort((left, right) => left.startTick - right.startTick);
+    this.clefOverlay = createSvgElement("g", { class: "notation-clef-context", "aria-hidden": "true" });
+    this.clefOverlay.append(createSvgElement("rect", {
+      x: 0, y: staffTop - 16, width: 41, height: staffBottom - staffTop + 44,
+      class: "notation-clef-backplate",
+    }));
+    for (let line = 0; line < 5; line += 1) {
+      const y = staffTop + line * STAFF_GAP;
+      this.clefOverlay.append(createSvgElement("line", {
+        x1: 0, x2: 41, y1: y, y2: y, class: "notation-staff-line",
+      }));
+    }
+    this.clefGlyph = createSvgElement("g");
+    this.clefOverlay.append(this.clefGlyph);
+    this.svg.replaceChildren(group, this.clefOverlay);
+    this.updateClefContext();
     this.updateActiveNotes();
     this.updateAriaLabel(part);
 
@@ -893,6 +1214,7 @@ export class LiveScoreNotation {
     }
     this.programmaticUntil = performance.now() + 140;
     this.container.scrollLeft = target;
+    this.updateClefContext();
   }
 
   render(position = this.position, force = false) {
