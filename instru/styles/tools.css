@@ -905,8 +905,11 @@ button:focus-visible {
   text-transform: uppercase;
 }
 
-.library-item strong,
 .library-item strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 680;
 }
