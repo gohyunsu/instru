@@ -1,7 +1,8 @@
 import { midiToFrequency } from "./music.js";
 
-const SCHEDULE_INTERVAL_MS = 80;
-const LOOK_AHEAD_SECONDS = 0.45;
+const SCHEDULE_INTERVAL_MS = 50;
+const LOOK_AHEAD_SECONDS = 1.2;
+const AUDIO_LEAD = 0.006;
 export const SCORE_MASTER_GAIN = 0.32;
 export const MAX_PART_DECIBELS = 10;
 
@@ -22,6 +23,41 @@ export function previewEventsAt(score, partId, position) {
     event.startSeconds <= time + 0.005 &&
     event.startSeconds + event.durationSeconds > time + 0.005,
   );
+}
+
+export function playbackPhrasing(events) {
+  const voices = new Map();
+  const phrases = new Map();
+  for (const event of events) {
+    const key = event.voiceKey ?? event.partId;
+    if (!voices.has(key)) voices.set(key, []);
+    const groups = voices.get(key);
+    if (groups.at(-1)?.[0].startSeconds === event.startSeconds) groups.at(-1).push(event);
+    else groups.push([event]);
+  }
+  for (const groups of voices.values()) {
+    for (let index = 0; index + 1 < groups.length; index += 1) {
+      const following = groups[index + 1];
+      for (const event of groups[index]) {
+        const gap = following[0].startSeconds - event.startSeconds - event.durationSeconds;
+        if (event.staccato || Math.abs(gap) > 0.002 || following.some((next) => next.midi === event.midi)) continue;
+        const next = following.find((note) => !note.staccato);
+        if (!next) continue;
+        const blend = Math.min(event.slurToNext ? 0.03 : 0.017, event.durationSeconds / 4, next.durationSeconds / 4);
+        phrases.set(event, { ...phrases.get(event), release: blend });
+        const previous = phrases.get(next);
+        phrases.set(next, { ...previous, attack: Math.max(previous?.attack ?? 0, blend) });
+      }
+    }
+  }
+  return phrases;
+}
+
+export function playbackEnvelope(start, end, phrase, resumed = false) {
+  const duration = end - start;
+  const tail = Math.min(duration * 0.24, phrase?.release ?? 0.034);
+  const attack = Math.min(duration * 0.32, resumed ? 0.018 : phrase?.attack ?? 0.012);
+  return { attackEnd: start + attack, releaseStart: end - tail, tail };
 }
 
 const MAX_PART_GAIN = decibelsToGain(MAX_PART_DECIBELS);
@@ -45,6 +81,9 @@ export class MuseScorePlayer {
     this.position = 0;
     this.startedAt = 0;
     this.nextEventIndex = 0;
+    this.nextCycle = 0;
+    this.stopAfterCycle = Infinity;
+    this.phrasing = new Map();
     this.scheduler = null;
     this.nodes = new Set();
     this.previewNodes = new Set();
@@ -59,6 +98,7 @@ export class MuseScorePlayer {
     }
     this.partGains.clear();
     this.score = score;
+    this.phrasing = playbackPhrasing(score.events);
     this.enabledParts = new Set(score.parts.map((part) => part.id));
     this.partVolumes = new Map(
       score.parts.map((part) => [part.id, 1]),
@@ -121,11 +161,18 @@ export class MuseScorePlayer {
     if (!this.playing || !this.context) {
       return this.position;
     }
-    return clamp(
-      this.context.currentTime - this.startedAt,
-      0,
-      this.score?.duration ?? 0,
-    );
+    const duration = this.score?.duration ?? 0;
+    if (!duration) return 0;
+    const elapsed = Math.max(0, this.context.currentTime - this.startedAt);
+    const cycle = Math.min(Math.floor(elapsed / duration), this.stopAfterCycle);
+    return clamp(elapsed - cycle * duration, 0, duration);
+  }
+
+  resetClock(position) {
+    this.startedAt = this.context.currentTime - position;
+    this.nextEventIndex = this.findEventIndex(position);
+    this.nextCycle = 0;
+    this.stopAfterCycle = this.looping ? Infinity : 0;
   }
 
   findEventIndex(position) {
@@ -154,7 +201,7 @@ export class MuseScorePlayer {
     return low;
   }
 
-  scheduleNote(event, position, contextNow) {
+  scheduleNote(event, position, contextNow, cycle = this.nextCycle) {
     if (!this.enabledParts.has(event.partId)) {
       return;
     }
@@ -164,14 +211,15 @@ export class MuseScorePlayer {
       return;
     }
 
-    const delay = Math.max(0, event.startSeconds - position);
-    const startAt = contextNow + delay;
-    const audibleDuration = eventEnd - Math.max(position, event.startSeconds);
-    const endAt = startAt + Math.max(0.035, audibleDuration) +
-      (event.slurToNext ? 0.025 : 0);
+    const phrase = this.phrasing.get(event);
+    const onset = contextNow + event.startSeconds - position;
+    const startAt = Math.max(contextNow + AUDIO_LEAD, onset);
+    const endAt = contextNow + eventEnd - position + (phrase?.release ?? 0);
+    if (endAt - startAt < 0.005) return;
+    const { attackEnd, releaseStart } = playbackEnvelope(startAt, endAt, phrase, onset < contextNow - 0.015);
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
-    const node = { oscillator, gain, partId: event.partId };
+    const node = { oscillator, gain, partId: event.partId, startAt, endAt, cycle };
 
     // A small harmonic spectrum reads more like a sung vowel than a bare sine.
     // Fall back to triangle on browsers without PeriodicWave support.
@@ -183,15 +231,13 @@ export class MuseScorePlayer {
     oscillator.frequency.setValueAtTime(midiToFrequency(event.midi), startAt);
 
     const peak = 0.52 * event.velocity;
-    const attackEnd = Math.min(startAt + 0.015, endAt - 0.012);
-    const releaseStart = Math.max(attackEnd, endAt - (event.slurToNext ? 0.025 : 0.07));
     gain.gain.setValueAtTime(0.0001, startAt);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.02, peak), attackEnd);
-    gain.gain.exponentialRampToValueAtTime(
-      Math.max(0.015, peak * (event.slurToNext ? 0.86 : 0.58)),
+    gain.gain.linearRampToValueAtTime(Math.max(0.02, peak), attackEnd);
+    gain.gain.linearRampToValueAtTime(
+      Math.max(0.015, peak * 0.92),
       releaseStart,
     );
-    gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+    gain.gain.linearRampToValueAtTime(0.0001, endAt);
 
     oscillator.connect(gain).connect(this.outputForPart(event.partId));
     oscillator.addEventListener(
@@ -212,20 +258,30 @@ export class MuseScorePlayer {
       return;
     }
 
-    const position = this.currentPosition();
-    if (position >= this.score.duration) {
+    const contextNow = this.context.currentTime;
+    const { duration, events } = this.score;
+    const elapsed = Math.max(0, contextNow - this.startedAt);
+    if (!duration || !events.length || elapsed >= (this.stopAfterCycle + 1) * duration) {
       this.finish();
       return;
     }
-
-    const horizon = position + LOOK_AHEAD_SECONDS;
-    const contextNow = this.context.currentTime;
-    while (this.nextEventIndex < this.score.events.length) {
-      const event = this.score.events[this.nextEventIndex];
-      if (event.startSeconds > horizon) {
-        break;
+    const playingCycle = Math.floor(elapsed / duration);
+    const position = elapsed - playingCycle * duration;
+    if (this.nextCycle < playingCycle) {
+      this.nextCycle = playingCycle;
+      this.nextEventIndex = this.findEventIndex(position);
+    }
+    const horizon = elapsed + LOOK_AHEAD_SECONDS;
+    while (this.nextCycle <= this.stopAfterCycle) {
+      if (this.nextEventIndex >= events.length) {
+        if (this.nextCycle === this.stopAfterCycle || (this.nextCycle + 1) * duration > horizon) break;
+        this.nextCycle += 1;
+        this.nextEventIndex = 0;
       }
-      this.scheduleNote(event, position, contextNow);
+      const event = events[this.nextEventIndex];
+      const cycleStart = this.nextCycle * duration;
+      if (cycleStart + event.startSeconds > horizon) break;
+      this.scheduleNote(event, elapsed - cycleStart, contextNow, this.nextCycle);
       this.nextEventIndex += 1;
     }
     this.onProgress(position, this.score.duration);
@@ -311,8 +367,7 @@ export class MuseScorePlayer {
       this.position = 0;
     }
     this.playing = true;
-    this.startedAt = this.context.currentTime - this.position;
-    this.nextEventIndex = this.findEventIndex(this.position);
+    this.resetClock(this.position);
     this.scheduleUpcoming();
     this.scheduler = window.setInterval(
       () => this.scheduleUpcoming(),
@@ -343,11 +398,10 @@ export class MuseScorePlayer {
   }
 
   finish() {
-    if (this.looping && this.score && this.context) {
+    if (this.looping && this.score?.duration > 0 && this.score.events.length && this.context) {
       this.stopNodes();
       this.position = 0;
-      this.startedAt = this.context.currentTime;
-      this.nextEventIndex = this.findEventIndex(0);
+      this.resetClock(0);
       this.scheduleUpcoming();
       return;
     }
@@ -386,8 +440,8 @@ export class MuseScorePlayer {
     this.position = clamp(position, 0, this.score.duration);
     this.nextEventIndex = this.findEventIndex(this.position);
     if (this.playing) {
-      this.startedAt = this.context.currentTime - this.position;
       this.stopNodes();
+      this.resetClock(this.position);
       this.scheduleUpcoming();
     } else {
       this.onProgress(this.position, this.score.duration);
@@ -410,14 +464,17 @@ export class MuseScorePlayer {
     }
 
     if (this.playing && enabled) {
-      const position = this.currentPosition();
       const contextNow = this.context.currentTime;
+      const duration = this.score.duration;
+      const elapsed = Math.max(0, contextNow - this.startedAt);
+      const activeCycle = Math.floor(elapsed / duration);
       // The scheduler may have passed notes in its lookahead window while
       // this part was muted. Restore only those notes; leave other parts alone.
-      for (let index = 0; index < this.nextEventIndex; index += 1) {
-        const event = this.score.events[index];
-        if (event.partId === partId) {
-          this.scheduleNote(event, position, contextNow);
+      for (let cycle = activeCycle; cycle <= this.nextCycle; cycle += 1) {
+        const end = cycle === this.nextCycle ? this.nextEventIndex : this.score.events.length;
+        for (let index = this.findEventIndex(elapsed - cycle * duration); index < end; index += 1) {
+          const event = this.score.events[index];
+          if (event.partId === partId) this.scheduleNote(event, elapsed - cycle * duration, contextNow, cycle);
         }
       }
       this.scheduleUpcoming();
@@ -426,6 +483,20 @@ export class MuseScorePlayer {
 
   setLooping(looping) {
     this.looping = Boolean(looping);
+    this.stopAfterCycle = this.looping ? Infinity : 0;
+    if (!this.playing || !this.score?.duration || !this.context) return;
+    if (!this.looping) {
+      const cycle = Math.floor(Math.max(0, this.context.currentTime - this.startedAt) / this.score.duration);
+      this.stopAfterCycle = cycle;
+      for (const node of this.nodes) {
+        if (node.cycle > cycle) this.stopNode(node);
+      }
+      if (this.nextCycle > cycle) {
+        this.nextCycle = cycle;
+        this.nextEventIndex = this.score.events.length;
+      }
+    }
+    this.scheduleUpcoming();
   }
 
   getPartVolume(partId) {
@@ -549,12 +620,29 @@ export class MuseScorePlayer {
       if (partId && node.partId !== partId) {
         continue;
       }
-      try {
-        node.oscillator.stop();
-      } catch {
-        // Already stopped.
-      }
-      this.nodes.delete(node);
+      this.stopNode(node);
     }
+  }
+
+  stopNode(node) {
+    const now = this.context?.currentTime ?? 0;
+    const sounding = node.startAt <= now && node.endAt > now;
+    const stopAt = sounding ? Math.min(node.endAt, now + 0.018) : now;
+    const gain = node.gain?.gain;
+    if (sounding && gain?.cancelAndHoldAtTime) {
+      gain.cancelAndHoldAtTime(now);
+      gain.linearRampToValueAtTime(0.0001, stopAt);
+    } else if (sounding && gain) {
+      const level = gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(level, now);
+      gain.linearRampToValueAtTime(0.0001, stopAt);
+    }
+    try {
+      node.oscillator.stop(stopAt);
+    } catch {
+      // Already stopped.
+    }
+    this.nodes.delete(node);
   }
 }

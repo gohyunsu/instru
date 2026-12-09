@@ -19,7 +19,7 @@ import { LiveScoreNotation } from "./score-notation.js?v=written-notation-6";
 import {
   decibelsToGain,
   MuseScorePlayer,
-} from "./score-player.js?v=playback-2";
+} from "./score-player.js?v=phrasing-1";
 import { scoreDisplayTitle, scoreMatchesSearch } from "./score-titles.js?v=practice-data-1";
 import { preferredNotationPart } from "./score-preferences.js";
 import { normalizeScoreParts } from "./score-part-names.js?v=practice-data-1";
@@ -128,7 +128,9 @@ const scoreNotation = new LiveScoreNotation(
 );
 const scorePlayer = new MuseScorePlayer({
   onStateChange: handleScorePlaybackState,
-  onProgress: handleScoreProgress,
+  onProgress: (position, duration) => {
+    if (!scorePlayer.playing || document.hidden) handleScoreProgress(position, duration);
+  },
 });
 const scoreMediaSession = new ScoreMediaSession({
   onPlay: () => {
@@ -166,15 +168,24 @@ const silentVisualizerLevels = visualizerBars.map(() => 0);
 elements.playbackVisualizer.replaceChildren(...visualizerBars);
 
 let visualizerFrame = null;
-function renderPlaybackVisualizer() {
+let sampledLevels = silentVisualizerLevels;
+let audioSampleAt = 0;
+let lastMediaStateAt = -Infinity;
+function renderPlaybackVisualizer(now) {
   visualizerFrame = null;
-  const targets = scorePlayer.playing
-    ? scorePlayer.visualizationLevels(visualizerBars.length)
-    : silentVisualizerLevels;
+  if (scorePlayer.playing && state.score) {
+    handleScoreProgress(scorePlayer.currentPosition(), state.score.duration);
+    if (now >= audioSampleAt) {
+      sampledLevels = scorePlayer.visualizationLevels(visualizerBars.length);
+      audioSampleAt = now + 30;
+    }
+  } else {
+    sampledLevels = silentVisualizerLevels;
+  }
   let animating = scorePlayer.playing;
 
   for (const [index, bar] of visualizerBars.entries()) {
-    const target = targets[index] ?? 0;
+    const target = sampledLevels[index] ?? 0;
     const previous = visualizerLevels[index];
     const response = target > previous ? 0.48 : 0.16;
     const value = previous + (target - previous) * response;
@@ -750,7 +761,10 @@ function bindPartControl(button, part, input, output) {
 function renderScore(parsedScore) {
   const score = {
     ...parsedScore,
-    parts: normalizeScoreParts(parsedScore.parts, parsedScore.sourceName),
+    parts: normalizeScoreParts(
+      parsedScore.parts.filter((part) => !part.isPercussion && !part.notationOnly),
+      parsedScore.sourceName,
+    ),
   };
   state.score = score;
   state.selectedPartId = null;
@@ -798,15 +812,7 @@ function renderScore(parsedScore) {
     output.setAttribute("for", input.id);
     output.textContent = "0 dB";
     bindPartControl(button, part, input, output);
-    if (part.notationOnly) {
-      row.classList.add("is-notation-only");
-      const hint = document.createElement("span");
-      hint.className = "part-notation-only";
-      hint.textContent = "Notation only";
-      row.append(select, hint);
-    } else {
-      row.append(select, input, output, button);
-    }
+    row.append(select, input, output, button);
     elements.partList.append(row);
   }
 
@@ -1023,6 +1029,7 @@ function handleScorePlaybackState(playing) {
   if (playing) scoreMediaSession.start();
   else scoreMediaSession.pause();
   elements.scorePlayButton.classList.toggle("is-playing", playing);
+  elements.scorePlayerPanel.classList.toggle("is-performing", playing);
   elements.scorePlayButton.setAttribute(
     "aria-label",
     playing ? "Pause score" : "Play score",
@@ -1035,12 +1042,19 @@ function handleScorePlaybackState(playing) {
 function handleScoreProgress(position, duration) {
   if (!state.scrubbing) {
     elements.scoreProgress.value = String(position);
-    elements.scoreCurrentTime.textContent = formatTime(position);
+    const elapsed = formatTime(position);
+    if (elements.scoreCurrentTime.textContent !== elapsed) elements.scoreCurrentTime.textContent = elapsed;
+    elements.scoreProgress.style.setProperty("--seek-progress", `${duration ? 100 * position / duration : 0}%`);
+    scoreNotation.render(position);
+    updateMeasureNavigation(position);
   }
-  elements.scoreDuration.textContent = formatTime(duration);
-  scoreMediaSession.updatePosition(position);
-  scoreNotation.render(position);
-  updateMeasureNavigation(position);
+  const total = formatTime(duration);
+  if (elements.scoreDuration.textContent !== total) elements.scoreDuration.textContent = total;
+  const now = performance.now();
+  if (!scorePlayer.playing || now - lastMediaStateAt >= 250) {
+    scoreMediaSession.updatePosition(position);
+    lastMediaStateAt = now;
+  }
 }
 
 elements.modeButtons.forEach((button) =>
@@ -1122,6 +1136,8 @@ elements.scoreProgress.addEventListener("pointerdown", () => {
 elements.scoreProgress.addEventListener("input", () => {
   state.scrubbing = true;
   const position = Number(elements.scoreProgress.value);
+  const duration = state.score?.duration ?? 0;
+  elements.scoreProgress.style.setProperty("--seek-progress", `${duration ? 100 * position / duration : 0}%`);
   elements.scoreCurrentTime.textContent = formatTime(position);
   scoreNotation.render(position, true);
 });

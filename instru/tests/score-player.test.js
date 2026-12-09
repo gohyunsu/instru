@@ -5,6 +5,8 @@ import {
   decibelsToGain,
   MAX_PART_DECIBELS,
   MuseScorePlayer,
+  playbackEnvelope,
+  playbackPhrasing,
   previewEventsAt,
   SCORE_MASTER_GAIN,
 } from "../src/score-player.js";
@@ -364,4 +366,61 @@ test("maps active score notes into distinct visualization bands", () => {
 
   assert.ok(Math.max(...levels) > 0.5);
   assert.ok(new Set(levels.map((level) => level.toFixed(2))).size > 2);
+});
+
+test("crossfades consecutive pitches without smearing rests or staccato", () => {
+  const note = (startSeconds, durationSeconds, midi, extra = {}) => ({
+    startSeconds, durationSeconds, midi, partId: "tenor", ...extra,
+  });
+  const first = note(0, .25, 60, { slurToNext: true });
+  const second = note(.25, .25, 62);
+  const third = note(.65, .1, 64, { staccato: true });
+  const fourth = note(.75, .25, 65);
+  const phrases = playbackPhrasing([first, second, third, fourth]);
+  assert.equal(phrases.get(first).release, .03);
+  assert.equal(phrases.get(second).attack, .03);
+  assert.equal(phrases.get(second).release, undefined);
+  assert.equal(phrases.has(third), false);
+  assert.equal(phrases.has(fourth), false);
+  const last = playbackEnvelope(0, .28, phrases.get(first));
+  const incoming = playbackEnvelope(.25, .5, phrases.get(second));
+  assert.equal(last.releaseStart, .25);
+  assert.equal(incoming.attackEnd, .28);
+});
+
+test("books the first note of a loop before the previous pass ends", () => {
+  const player = new MuseScorePlayer();
+  player.load(score);
+  player.context = { currentTime: 27.5 };
+  player.playing = true;
+  player.startedAt = 20;
+  player.nextEventIndex = 2;
+  const scheduled = [];
+  player.scheduleNote = (event, position, now, cycle) => {
+    scheduled.push({ cycle, onset: now + event.startSeconds - position });
+  };
+  player.scheduleUpcoming();
+  assert.deepEqual(scheduled, [{cycle: 0, onset: 27}, {cycle: 1, onset: 28}]);
+
+  player.context.currentTime = 28.05;
+  player.scheduleUpcoming();
+  assert.equal(scheduled.length, 2);
+  assert.ok(Math.abs(player.currentPosition() - .05) < .00001);
+});
+
+test("switching loop off cancels next-pass notes without cutting the current pass", () => {
+  const player = new MuseScorePlayer();
+  player.load(score);
+  player.context = { currentTime: 27.5 };
+  player.playing = true;
+  player.startedAt = 20;
+  player.nextCycle = 1;
+  player.nextEventIndex = 1;
+  const stopped = [];
+  player.nodes.add({ cycle: 0, oscillator: { stop: () => stopped.push(0) } });
+  player.nodes.add({ cycle: 1, oscillator: { stop: () => stopped.push(1) } });
+  player.setLooping(false);
+  assert.deepEqual(stopped, [1]);
+  assert.equal(player.nextEventIndex, score.events.length);
+  assert.equal(player.currentPosition(), 7.5);
 });
