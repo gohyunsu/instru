@@ -2,5 +2,12 @@ node_modules/
 assets/photos_raw/
 .scratch/
 dist/
+instru/assets/photos_raw/
+/instru/private/
+/score-work/
+/tmp/
+*.mscz
+*.mscx
+*.mscz~
 .DS_Store
 npm-debug.log*

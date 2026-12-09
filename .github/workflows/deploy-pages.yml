@@ -22,8 +22,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm test
-      - run: npm run check
+      - name: Check that MuseScore originals are not tracked
+        shell: bash
+        run: |
+          if test -n "$(git ls-files -- ':(icase,glob)**/*.mscz' ':(icase,glob)**/*.mscx')"; then
+            echo "MuseScore originals must stay in the local private score directory."
+            exit 1
+          fi
+      - run: npm --prefix instru test
+      - run: npm --prefix instru run check
 
   deploy:
     needs: test
@@ -34,13 +41,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - name: Build score library index
-        run: node scripts/build-score-index.js
       - name: Build public site
-        run: node scripts/build-site.js
+        run: node instru/scripts/build-site.js
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: dist
+          path: instru/dist
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
