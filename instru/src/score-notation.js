@@ -624,7 +624,6 @@ export class LiveScoreNotation {
   }
 
   handleScroll() {
-    this.updateClefContext();
     if (
       !this.score ||
       !this.partId ||
@@ -891,19 +890,6 @@ export class LiveScoreNotation {
     }
   }
 
-  updateClefContext() {
-    if (!this.clefOverlay || !this.partId || !this.timelineScore) return;
-    const scroll = this.container.scrollLeft;
-    this.clefOverlay.setAttribute("transform", `translate(${scroll} 0)`);
-    const tick = scoreTickForOffset(this.timelineScore, scroll);
-    const clef = this.clefChanges.findLast((mark) => mark.startTick <= tick)?.clef ?? this.baseClef;
-    if (clef === this.currentClef) return;
-    this.currentClef = clef;
-    this.clefGlyph.replaceChildren();
-    this.renderClef(this.clefGlyph, clef, 9, this.staffTop, this.staffBottom);
-    this.clefOverlay.setAttribute("data-clef", clef);
-  }
-
   buildTimeline(preservePosition = false) {
     if (!this.score || !this.partId) {
       this.partLyrics = [];
@@ -925,7 +911,7 @@ export class LiveScoreNotation {
       this.offsetForTime(this.score.duration);
     const staffTop = 46;
     const staffBottom = staffTop + STAFF_GAP * 4;
-    const startX = 0;
+    const startX = this.viewportWidth / 2 - EDGE_INSET;
     const endX =
       this.viewportWidth / 2 +
       this.offsetForTime(this.score.duration) +
@@ -959,6 +945,8 @@ export class LiveScoreNotation {
         }),
       );
     }
+
+    this.renderClef(group, clef, this.viewportWidth / 2 - 39, staffTop, staffBottom);
 
     for (const measure of this.score.measures ?? []) {
       const x = Number.isFinite(measure.startTick)
@@ -1129,28 +1117,7 @@ export class LiveScoreNotation {
     this.svg.setAttribute("height", timelineHeight);
     this.svg.style.width = `${totalWidth}px`;
     this.svg.style.height = `${timelineHeight}px`;
-    this.staffTop = staffTop;
-    this.staffBottom = staffBottom;
-    this.baseClef = clef;
-    this.currentClef = null;
-    this.clefChanges = (written?.marks ?? [])
-      .filter((mark) => mark.type === "clef" && mark.partId === this.partId)
-      .sort((left, right) => left.startTick - right.startTick);
-    this.clefOverlay = createSvgElement("g", { class: "notation-clef-context", "aria-hidden": "true" });
-    this.clefOverlay.append(createSvgElement("rect", {
-      x: 0, y: staffTop - 16, width: 41, height: staffBottom - staffTop + 44,
-      class: "notation-clef-backplate",
-    }));
-    for (let line = 0; line < 5; line += 1) {
-      const y = staffTop + line * STAFF_GAP;
-      this.clefOverlay.append(createSvgElement("line", {
-        x1: 0, x2: 41, y1: y, y2: y, class: "notation-staff-line",
-      }));
-    }
-    this.clefGlyph = createSvgElement("g");
-    this.clefOverlay.append(this.clefGlyph);
-    this.svg.replaceChildren(group, this.clefOverlay);
-    this.updateClefContext();
+    this.svg.replaceChildren(group);
     this.updateActiveNotes();
     this.updateAriaLabel(part);
 
@@ -1214,7 +1181,6 @@ export class LiveScoreNotation {
     }
     this.programmaticUntil = performance.now() + 140;
     this.container.scrollLeft = target;
-    this.updateClefContext();
   }
 
   render(position = this.position, force = false) {
