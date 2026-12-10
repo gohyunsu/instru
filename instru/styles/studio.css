@@ -81,16 +81,27 @@ body { background: var(--bg); }
   letter-spacing: -.04em;
 }
 .performance-list { display: grid; gap: clamp(20px, 3vw, 35px); }
-.performance-intro { align-items: center; gap: 19px; padding-bottom: 20px; }
-.performance-date { flex: none; padding: 9px 12px; font-size: clamp(36px, 5vw, 56px); border-radius: 14px; background: #eae9fa; }
-.performance-intro h4 { margin-bottom: 4px; font-size: clamp(21px, 2.6vw, 30px); line-height: 1.25; }
-.upcoming-performance {
-  padding: clamp(14px, 3vw, 28px);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--paper-soft);
+.performance-intro {
+  display: grid;
+  grid-template-columns: clamp(94px, 11.5vw, 128px) minmax(0, 1fr);
+  align-items: start;
+  gap: 19px;
+  padding-bottom: 20px;
 }
-.performance-intro .performance-status { margin-bottom: 4px; font-weight: 700; color: var(--accent); }
+.performance-date {
+  justify-content: center;
+  padding: 9px 8px;
+  font-size: clamp(36px, 5vw, 56px);
+  font-variant-numeric: tabular-nums;
+  border-radius: 14px;
+  background: #eae9fa;
+}
+.performance-intro h4 { margin-bottom: 4px; font-size: clamp(21px, 2.6vw, 30px); line-height: 1.25; }
+.upcoming-performance .performance-date {
+  background: color-mix(in srgb, var(--lime) 45%, white);
+  color: #3a4921;
+}
+.performance-intro .performance-status { font-weight: 700; color: #3a4921; }
 .upcoming-performance h4 [lang="ko"] { word-break: keep-all; overflow-wrap: anywhere; }
 .team-grid { gap: clamp(14px, 2vw, 22px); }
 .team-card { border-radius: 22px; box-shadow: 0 8px 22px #292a5110; }
@@ -216,8 +227,7 @@ body { background: var(--bg); }
 }
 
 @media (max-width: 420px) {
-  .performance-intro { align-items: flex-start; gap: 12px; }
-  .performance-intro .performance-date { padding-inline: 8px; }
+  .performance-intro { gap: 12px; }
   .library-item-heading { flex-wrap: wrap; gap: 3px 8px; }
   .library-item strong { white-space: normal; overflow-wrap: anywhere; }
   .score-transport .play-button { grid-area: 1 / 1; }
