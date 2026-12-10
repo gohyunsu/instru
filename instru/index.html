@@ -23,9 +23,9 @@
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="./favicon.svg?v=note-2" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles/tools.css?v=score-transport-1" />
-    <link rel="stylesheet" href="./styles/archive.css?v=engraving-1" />
-    <link rel="stylesheet" href="./styles/refresh.css?v=mobile-nav-1" />
-    <link rel="stylesheet" href="./styles/studio.css?v=score-transport-1" />
+    <link rel="stylesheet" href="./styles/archive.css?v=concerts-1" />
+    <link rel="stylesheet" href="./styles/refresh.css?v=concerts-1" />
+    <link rel="stylesheet" href="./styles/studio.css?v=concerts-1" />
     <title>Instru, in the margins · Hyunsu Go</title>
   </head>
   <body>
@@ -55,59 +55,70 @@
 
       <section class="about-section section-wrap" id="about" aria-labelledby="aboutTitle">
         <div class="section-heading"><span class="section-kicker">ABOUT</span><h2 id="aboutTitle">Voices, no instruments.<br /><em>Plenty of people.</em></h2></div>
-        <div class="about-copy"><p>Instru (人's Tru) is Seoul National University's a cappella club. Its name brings together <em>person</em>, <em>instrument</em>, and <em>true</em>: honest songs made with the instrument we all carry.</p><p>We sing pop, jazz, and more at our March and September concerts and beyond. I keep coming back for the harmony—and the company.</p><div class="social-links"><a href="https://www.instagram.com/instru_snu" target="_blank" rel="noopener noreferrer">Instagram ↗</a><a href="https://youtube.com/@instrulive" target="_blank" rel="noopener noreferrer">YouTube ↗</a></div></div>
+        <div class="about-copy"><p>Instru (人's Tru) is Seoul National University's a cappella club. Its name brings together <em>person</em>, <em>instrument</em>, and <em>true</em>: honest songs made with the instrument we all carry.</p><p>We sing pop, jazz, and more. I keep coming back for the harmony—and the company.</p><div class="social-links"><a href="https://www.instagram.com/instru_snu" target="_blank" rel="noopener noreferrer">Instagram ↗</a><a href="https://youtube.com/@instrulive" target="_blank" rel="noopener noreferrer">YouTube ↗</a></div></div>
       </section>
 
       <section class="history-section section-wrap" id="history" aria-labelledby="historyTitle">
-        <div class="section-heading"><span class="section-kicker">ON STAGE</span><h2 id="historyTitle">Instru concerts</h2></div>
-        <article class="performance-intro joint-concert" aria-labelledby="jointConcertTitle">
-          <time class="performance-date" datetime="2026-12-28" aria-label="28 December 2026">28 <small>DEC<br />2026</small></time>
-          <div>
-            <p class="joint-concert-type">Christmas joint concert</p>
-            <h3 id="jointConcertTitle">Dear 2026: <span lang="ko">너를 만난 계절</span></h3>
-            <p class="joint-concert-groups">Instru (Seoul National University) · YAYAN (Yonsei University) · LoGS (Korea University)</p>
-          </div>
-        </article>
-        <div class="performance-intro">
-          <time class="performance-date" datetime="2026-09-05" aria-label="5 September 2026">05 <small>SEP<br />2026</small></time>
-          <div>
-            <h3>Instru Marble</h3>
-            <p>A concert inspired by the board game <em>Blue Marble</em>. Four songs with my teams, then one with everyone.</p>
-          </div>
+        <div class="section-heading">
+          <span class="section-kicker">ON STAGE</span>
+          <h2 id="historyTitle">Instru concerts</h2>
+          <p class="concert-overview">Instru holds its March and September concerts on the Seoul National University campus. For the Christmas concert, Instru performs with YAYAN from Yonsei University and LoGS from Korea University.</p>
         </div>
-        <div class="team-grid">
-          <article class="team-card">
-            <div class="team-visual" data-carousel="traditional-stage-2" data-label="Classics Team before Danny Boy"></div>
-            <div class="team-details">
-              <span class="group-label">CLASSICS</span>
-              <h3>Classics Team</h3>
-              <ul class="song-list">
-                <li><span>Danny Boy</span><a href="https://youtu.be/vUADkUQRlXE" target="_blank" rel="noopener noreferrer" aria-label="Watch Danny Boy on YouTube">Watch ↗</a></li>
-                <li><span>The Girl From Ipanema</span></li>
-              </ul>
+        <section aria-labelledby="performancesTitle">
+          <h3 class="performances-title" id="performancesTitle">My performances</h3>
+          <div class="performance-list">
+            <article class="performance-intro" aria-labelledby="instruMarbleTitle">
+              <time class="performance-date" datetime="2026-09-05" aria-label="5 September 2026">05 <small>SEP<br />2026</small></time>
+              <div>
+                <h4 id="instruMarbleTitle">Instru Marble</h4>
+                <p>A concert inspired by the board game <em>Blue Marble</em>. Four songs with my teams, then one with everyone.</p>
+              </div>
+            </article>
+            <article class="performance-intro upcoming-performance" aria-labelledby="christmasConcertTitle">
+              <time class="performance-date" datetime="2026-12-28" aria-label="28 December 2026">28 <small>DEC<br />2026</small></time>
+              <div>
+                <p class="performance-status">Upcoming performance</p>
+                <h4 id="christmasConcertTitle">Dear 2026: <span lang="ko">너를 만난 계절</span></h4>
+              </div>
+            </article>
+          </div>
+          <section class="performance-setlist" aria-labelledby="instruMarbleSetlistTitle">
+            <h4 id="instruMarbleSetlistTitle">Instru Marble set list</h4>
+            <div class="team-grid">
+              <article class="team-card">
+                <div class="team-visual" data-carousel="traditional-stage-2" data-label="Classics Team before Danny Boy"></div>
+                <div class="team-details">
+                  <span class="group-label">CLASSICS</span>
+                  <h5>Classics Team</h5>
+                  <ul class="song-list">
+                    <li><span>Danny Boy</span><a href="https://youtu.be/vUADkUQRlXE" target="_blank" rel="noopener noreferrer" aria-label="Watch Danny Boy on YouTube">Watch ↗</a></li>
+                    <li><span>The Girl From Ipanema</span></li>
+                  </ul>
+                </div>
+              </article>
+              <article class="team-card">
+                <div class="team-visual" data-carousel="popular-stage,popular-performance" data-label="Pop Team 1 at Instru Marble"></div>
+                <div class="team-details">
+                  <span class="group-label">POP</span>
+                  <h5>Pop Team 1</h5>
+                  <ul class="song-list">
+                    <li><span>DUMDi DUMDi</span><a href="https://youtu.be/PM4rosE4Oo4" target="_blank" rel="noopener noreferrer" aria-label="Watch DUMDi DUMDi on YouTube">Watch ↗</a></li>
+                    <li><span>And July</span><a href="https://youtu.be/6BEMpHIWqq8" target="_blank" rel="noopener noreferrer" aria-label="Watch And July on YouTube">Watch ↗</a></li>
+                  </ul>
+                </div>
+              </article>
+              <article class="team-card ensemble-card">
+                <div class="team-details">
+                  <span class="group-label">ALL VOICES</span>
+                  <h5>Full Ensemble</h5>
+                  <ul class="song-list">
+                    <li><span>Heal The World</span><a href="https://youtu.be/a0bLRCDQWio" target="_blank" rel="noopener noreferrer" aria-label="Watch Heal The World on YouTube">Watch ↗</a></li>
+                  </ul>
+                </div>
+              </article>
             </div>
-          </article>
-          <article class="team-card">
-            <div class="team-visual" data-carousel="popular-stage,popular-performance" data-label="Pop Team 1 at Instru Marble"></div>
-            <div class="team-details">
-              <span class="group-label">POP</span>
-              <h3>Pop Team 1</h3>
-              <ul class="song-list">
-                <li><span>DUMDi DUMDi</span><a href="https://youtu.be/PM4rosE4Oo4" target="_blank" rel="noopener noreferrer" aria-label="Watch DUMDi DUMDi on YouTube">Watch ↗</a></li>
-                <li><span>And July</span><a href="https://youtu.be/6BEMpHIWqq8" target="_blank" rel="noopener noreferrer" aria-label="Watch And July on YouTube">Watch ↗</a></li>
-              </ul>
-            </div>
-          </article>
-          <article class="team-card ensemble-card">
-            <div class="team-details">
-              <span class="group-label">ALL VOICES</span>
-              <h3>Full Ensemble</h3>
-              <ul class="song-list">
-                <li><span>Heal The World</span><a href="https://youtu.be/a0bLRCDQWio" target="_blank" rel="noopener noreferrer" aria-label="Watch Heal The World on YouTube">Watch ↗</a></li>
-              </ul>
-            </div>
-          </article>
-        </div>
+          </section>
+        </section>
       </section>
 
       <section class="gallery-section section-wrap" id="gallery" aria-labelledby="galleryTitle"><div class="section-heading gallery-heading"><div><span class="section-kicker">GALLERY</span><h2 id="galleryTitle">Little scenes,<br /><em>loud memories.</em></h2></div></div><div class="gallery-grid" id="galleryGrid"></div></section>

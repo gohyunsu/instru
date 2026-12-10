@@ -74,25 +74,31 @@ body { background: var(--bg); }
 .history-section, .gallery-section { padding-block: clamp(62px, 8vw, 104px); }
 .section-heading h2 { margin-top: 13px; font-size: clamp(41px, 5.5vw, 77px); }
 .history-section > .section-heading, .gallery-heading { margin-bottom: clamp(24px, 4vw, 42px); }
+.history-section .concert-overview { max-width: 65ch; font-size: 15px; }
+.performances-title {
+  margin: 0 0 15px;
+  font: 700 clamp(23px, 3.1vw, 34px) var(--display);
+  letter-spacing: -.04em;
+}
+.performance-list { display: grid; gap: 13px; }
 .performance-intro { align-items: center; gap: 19px; padding-bottom: 20px; }
-.performance-date { padding: 9px 12px; font-size: clamp(36px, 5vw, 56px); border-radius: 14px; background: #eae9fa; }
-.performance-intro h3 { margin-bottom: 4px; }
-.joint-concert {
-  margin-bottom: clamp(25px, 4vw, 42px);
+.performance-date { flex: none; padding: 9px 12px; font-size: clamp(36px, 5vw, 56px); border-radius: 14px; background: #eae9fa; }
+.performance-intro h4 { margin-bottom: 4px; font-size: clamp(21px, 2.6vw, 30px); line-height: 1.25; }
+.upcoming-performance {
   padding: clamp(14px, 3vw, 28px);
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--paper-soft);
 }
-.joint-concert .performance-date { flex-shrink: 0; }
-.joint-concert h3 { font-size: clamp(21px, 3.2vw, 34px); line-height: 1.25; }
-.joint-concert p.joint-concert-type { margin-bottom: 4px; font-weight: 700; color: var(--accent); }
-.joint-concert h3 [lang="ko"], .joint-concert-groups { word-break: keep-all; overflow-wrap: anywhere; }
+.performance-intro .performance-status { margin-bottom: 4px; font-weight: 700; color: var(--accent); }
+.upcoming-performance h4 [lang="ko"] { word-break: keep-all; overflow-wrap: anywhere; }
+.performance-setlist { margin-top: clamp(30px, 5vw, 56px); }
+.performance-setlist > h4 { margin: 0; font: 700 clamp(19px, 2.4vw, 25px) var(--display); letter-spacing: -.03em; }
 .team-grid { gap: clamp(14px, 2vw, 22px); }
 .team-card { border-radius: 22px; box-shadow: 0 8px 22px #292a5110; }
 .team-card:focus-within { transform: none; }
 .team-details { padding: clamp(17px, 2.8vw, 29px); }
-.team-details h3 { margin: 8px 0 14px; font-size: clamp(22px, 2.9vw, 32px); }
+.team-details h5 { margin: 8px 0 14px; font-size: clamp(22px, 2.9vw, 32px); }
 .team-card .song-list a { display: inline-flex; align-items: center; min-height: 35px; text-underline-offset: 3px; }
 .ensemble-card { background: linear-gradient(145deg, #3f478e, #303765); border-color: #303765; }
 
@@ -212,8 +218,8 @@ body { background: var(--bg); }
 }
 
 @media (max-width: 420px) {
-  .joint-concert { align-items: flex-start; gap: 12px; }
-  .joint-concert .performance-date { padding-inline: 8px; }
+  .performance-intro { align-items: flex-start; gap: 12px; }
+  .performance-intro .performance-date { padding-inline: 8px; }
   .library-item-heading { flex-wrap: wrap; gap: 3px 8px; }
   .library-item strong { white-space: normal; overflow-wrap: anywhere; }
   .score-transport .play-button { grid-area: 1 / 1; }

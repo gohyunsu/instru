@@ -6,7 +6,7 @@ Use English for navigation, interface text, and descriptions. Official titles an
 
 ## What is here
 
-- A brief introduction, the September 2026 concert by team, and a date-grouped gallery.
+- An overview of Instru's concert season, Hyunsu's performances, and a date-grouped gallery.
 - Twelve watercolor reinterpretations of private source photographs.
 - A live pitch checker and a browser-based MuseScore rehearsal player.
 
