@@ -2,6 +2,8 @@
 
 A personal archive of Hyunsu Go, who joined Instru as part of its 18th cohort and sings tenor in the club at Seoul National University. The public site is in English and is hosted with GitHub Pages.
 
+Use English for navigation, interface text, and descriptions. Official titles and score lyrics appear in their original language where appropriate.
+
 ## What is here
 
 - A brief introduction, the September 2026 concert by team, and a date-grouped gallery.
