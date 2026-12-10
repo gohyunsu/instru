@@ -101,7 +101,7 @@ body { background: var(--bg); }
   background: color-mix(in srgb, var(--lime) 45%, white);
   color: #3a4921;
 }
-.performance-intro .performance-status { font-weight: 700; color: #3a4921; }
+.performance-intro .performance-status { margin-bottom: 5px; font-weight: 700; color: #3a4921; }
 .upcoming-performance h4 [lang="ko"] { word-break: keep-all; overflow-wrap: anywhere; }
 .team-grid { gap: clamp(14px, 2vw, 22px); }
 .team-card { border-radius: 22px; box-shadow: 0 8px 22px #292a5110; }
