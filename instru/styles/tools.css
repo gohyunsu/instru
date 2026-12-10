@@ -1602,31 +1602,3 @@ button:focus-visible {
 
 .part-row.is-notation-only { grid-template-columns: minmax(0, 1.15fr) minmax(84px, 1.75fr); }
 .part-notation-only { color: var(--muted); font-size: 10px; }
-
-.playback-visualizer {
-  grid-column: 1 / -1;
-  display: flex;
-  height: 40px;
-  justify-content: center;
-  align-items: center;
-  gap: clamp(3px, 1.3vw, 6px);
-  pointer-events: none;
-}
-
-.visualizer-bar {
-  width: 3px;
-  height: 38px;
-  flex: 0 0 3px;
-  border-radius: 999px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--high) 68%, var(--accent)),
-    var(--accent) 48%,
-    color-mix(in srgb, var(--low) 62%, var(--accent))
-  );
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 16%, transparent);
-  opacity: 0.28;
-  transform: scaleY(var(--visualizer-level, 0.1));
-  transform-origin: center;
-  transition: opacity 80ms linear;
-}

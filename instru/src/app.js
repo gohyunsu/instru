@@ -20,7 +20,7 @@ import {
   decibelsToGain,
   MAX_PART_DECIBELS,
   MuseScorePlayer,
-} from "./score-player.js?v=part-volume-1";
+} from "./score-player.js?v=score-transport-1";
 import { scoreDisplayTitle, scoreMatchesSearch } from "./score-titles.js?v=practice-data-1";
 import { preferredNotationPart } from "./score-preferences.js";
 import { normalizeScoreParts } from "./score-part-names.js?v=practice-data-1";
@@ -83,7 +83,6 @@ const elements = {
   scoreLoopButton: document.querySelector("#scoreLoopButton"),
   scoreSpeed: document.querySelector("#scoreSpeed"),
   scoreProgress: document.querySelector("#scoreProgress"),
-  playbackVisualizer: document.querySelector("#playbackVisualizer"),
   scoreCurrentTime: document.querySelector("#scoreCurrentTime"),
   scoreDuration: document.querySelector("#scoreDuration"),
   partList: document.querySelector("#partList"),
@@ -159,44 +158,13 @@ const piano = new PianoKeyboard({
       notes.length ? "tone" : "ready");
   },
 });
-const visualizerBars = Array.from({ length: 21 }, () => {
-  const bar = document.createElement("span");
-  bar.className = "visualizer-bar";
-  return bar;
-});
-const visualizerLevels = visualizerBars.map(() => 0);
-const silentVisualizerLevels = visualizerBars.map(() => 0);
-elements.playbackVisualizer.replaceChildren(...visualizerBars);
-
-let visualizerFrame = null;
-let sampledLevels = silentVisualizerLevels;
-let audioSampleAt = 0;
+let scoreProgressFrame = null;
 let lastMediaStateAt = -Infinity;
-function renderPlaybackVisualizer(now) {
-  visualizerFrame = null;
-  if (scorePlayer.playing && state.score) {
-    handleScoreProgress(scorePlayer.currentPosition(), state.score.duration);
-    if (now >= audioSampleAt) {
-      sampledLevels = scorePlayer.visualizationLevels(visualizerBars.length);
-      audioSampleAt = now + 30;
-    }
-  } else {
-    sampledLevels = silentVisualizerLevels;
-  }
-  let animating = scorePlayer.playing;
-
-  for (const [index, bar] of visualizerBars.entries()) {
-    const target = sampledLevels[index] ?? 0;
-    const previous = visualizerLevels[index];
-    const response = target > previous ? 0.48 : 0.16;
-    const value = previous + (target - previous) * response;
-    const visible = value < 0.005 ? 0 : value;
-    visualizerLevels[index] = visible;
-    animating ||= visible > 0;
-    bar.style.setProperty("--visualizer-level", (0.1 + visible * 0.9).toFixed(3));
-    bar.style.opacity = String(0.28 + visible * 0.72);
-  }
-  if (animating) visualizerFrame = requestAnimationFrame(renderPlaybackVisualizer);
+function renderScoreProgress() {
+  scoreProgressFrame = null;
+  if (!scorePlayer.playing || !state.score) return;
+  handleScoreProgress(scorePlayer.currentPosition(), state.score.duration);
+  scoreProgressFrame = requestAnimationFrame(renderScoreProgress);
 }
 
 let microphoneStopPromise = Promise.resolve();
@@ -1026,11 +994,14 @@ function toggleScorePlayback() {
 }
 
 function handleScorePlaybackState(playing) {
-  if (visualizerFrame === null && (playing || visualizerLevels.some(Boolean))) {
-    visualizerFrame = requestAnimationFrame(renderPlaybackVisualizer);
+  if (playing) {
+    scoreProgressFrame ??= requestAnimationFrame(renderScoreProgress);
+    scoreMediaSession.start();
+  } else {
+    if (scoreProgressFrame !== null) cancelAnimationFrame(scoreProgressFrame);
+    scoreProgressFrame = null;
+    scoreMediaSession.pause();
   }
-  if (playing) scoreMediaSession.start();
-  else scoreMediaSession.pause();
   elements.scorePlayButton.classList.toggle("is-playing", playing);
   elements.scorePlayerPanel.classList.toggle("is-performing", playing);
   elements.scorePlayButton.setAttribute(
