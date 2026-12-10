@@ -32,7 +32,7 @@ const events = [
   {
     id: "popular",
     date: "05 Sep 2026",
-    title: "Pop team 1",
+    title: "Pop Team 1",
     note: "One photo after my first show, one while we were still singing.",
     images: ["popular-stage", "popular-performance"],
   },
