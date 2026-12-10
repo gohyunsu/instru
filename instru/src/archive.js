@@ -11,7 +11,7 @@ const events = [
   {
     id: "afterparty",
     date: "05 Oct 2026",
-    title: "Traditional team afterparty",
+    title: "Classics Team afterparty",
     note: "Four frames, several attempts at looking composed.",
     images: ["traditional-afterparty"],
   },
@@ -25,7 +25,7 @@ const events = [
   {
     id: "traditional",
     date: "05 Sep 2026",
-    title: "Traditional team",
+    title: "Classics Team",
     note: "With the team before Danny Boy.",
     images: ["traditional-stage-2"],
   },
