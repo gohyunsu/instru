@@ -22,7 +22,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="./favicon.svg?v=note-2" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles/tools.css?v=rest-engraving-1" />
+    <link rel="stylesheet" href="./styles/tools.css?v=practice-speed-1" />
     <link rel="stylesheet" href="./styles/archive.css?v=engraving-1" />
     <link rel="stylesheet" href="./styles/refresh.css?v=20261101-6" />
     <link rel="stylesheet" href="./styles/studio.css?v=1" />
@@ -290,6 +290,13 @@
                 <span id="scoreDuration">0:00</span>
               </div>
             </div>
+            <select class="score-speed" id="scoreSpeed" aria-label="Playback speed" title="Playback speed">
+              <option value="0.5">0.5×</option>
+              <option value="0.65">0.65×</option>
+              <option value="0.75">0.75×</option>
+              <option value="0.85">0.85×</option>
+              <option value="1" selected>1×</option>
+            </select>
             <button
                 class="loop-button is-active"
                 id="scoreLoopButton"
@@ -319,6 +326,6 @@
     <footer class="site-footer"><img class="footer-mark" src="./assets/brand/instru-mark.png" alt="Instru" width="1774" height="887" loading="lazy" /><p>Hyunsu Go · tenor, 18th cohort · Made to remember the good noise.</p><a href="#top">Back to top ↑</a></footer>
     <dialog class="gallery-dialog" id="galleryDialog" aria-labelledby="galleryDialogTitle"><div class="dialog-inner"><button class="dialog-close" type="button" data-gallery-close aria-label="Close gallery">✕</button><div class="dialog-image-wrap"><img id="galleryDialogImage" alt="" /><button type="button" class="dialog-prev" data-gallery-step="-1" aria-label="Previous illustration">←</button><button type="button" class="dialog-next" data-gallery-step="1" aria-label="Next illustration">→</button></div><div class="dialog-caption"><span id="galleryDialogDate"></span><h2 id="galleryDialogTitle"></h2><p id="galleryDialogNote"></p><small id="galleryDialogCount"></small></div></div></dialog>
     <script type="module" src="./src/archive.js?v=mobile-header-1"></script>
-    <script type="module" src="./src/app.js?v=rest-engraving-1"></script>
+    <script type="module" src="./src/app.js?v=practice-speed-1"></script>
   </body>
 </html>

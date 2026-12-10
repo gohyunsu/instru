@@ -408,6 +408,39 @@ test("books the first note of a loop before the previous pass ends", () => {
   assert.ok(Math.abs(player.currentPosition() - .05) < .00001);
 });
 
+test("changing speed during playback keeps position and schedules slower notes at the original pitch", () => {
+  const player = new MuseScorePlayer();
+  player.load(score);
+  const notes = [];
+  const gain = {
+    gain: { setValueAtTime() {}, linearRampToValueAtTime() {} },
+    connect() {},
+  };
+  player.context = {
+    currentTime: 12,
+    createGain: () => gain,
+    createOscillator: () => ({
+      frequency: { setValueAtTime: (value, time) => notes.push([value, time]) },
+      connect: () => gain,
+      addEventListener() {},
+      start() {},
+      stop: (time) => notes.push(time),
+    }),
+  };
+  player.outputForPart = () => ({});
+  player.playing = true;
+  player.resetClock(2.5);
+  player.setPlaybackRate(.5);
+
+  assert.equal(player.currentPosition(), 2.5);
+  assert.equal(player.playing, true);
+  assert.deepEqual(notes, [[110, 13], 17.02]);
+  player.context.currentTime = 13;
+  assert.equal(player.currentPosition(), 3);
+  player.context.currentTime = 23.5;
+  assert.equal(player.currentPosition(), .25);
+});
+
 test("switching loop off cancels next-pass notes without cutting the current pass", () => {
   const player = new MuseScorePlayer();
   player.load(score);

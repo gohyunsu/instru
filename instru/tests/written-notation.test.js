@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { parseMuseScoreDocument } from "../src/musescore-parser.js";
-import { lyricSpacing, staffStepForNote, writtenAccidentals, writtenBeamGroups } from "../src/score-notation.js";
+import { layoutForLyrics, scoreOffsetForTick, scoreTimeForOffset, staffStepForNote, writtenAccidentals, writtenBeamGroups } from "../src/score-notation.js";
 
 function element(tagName, content = [], attributes = {}) {
   const childNodes = Array.isArray(content) ? content : [];
@@ -85,11 +85,23 @@ test("tenor clef raises the notation by one octave without changing the sounding
   assert.equal(staffStepForNote(59, 19, "treble"), -3);
 });
 
-test("dense syllables increase the shared beat scale", () => {
-  const score = { division: 480, measures: [{ startTick: 0, keySignature: 2 }] };
+test("makes room for dense lyrics locally and preserves seeking around a barline", () => {
+  const score = {
+    division: 480,
+    duration: 4,
+    tempoMap: [{ tick: 0, bpm: 120, seconds: 0 }],
+    measures: [{ startTick: 0, keySignature: 2 }, { startTick: 480, timeSignature: "4/4" }],
+  };
   const lyrics = [
     { startTick: 24, text: "bright", syllabic: "begin" },
     { startTick: 144, text: "er", syllabic: "end" },
   ];
-  assert.ok(lyricSpacing(score, lyrics) >= 100);
+  const layout = { ...score, lyricLayout: layoutForLyrics(score, lyrics) };
+  assert.ok(scoreOffsetForTick(layout, 144) - scoreOffsetForTick(layout, 24) >= 31);
+  assert.equal(scoreOffsetForTick(layout, 1020) - scoreOffsetForTick(layout, 540), 72);
+  for (const tick of [0, 24, 96, 144, 420, 480, 960]) {
+    assert.ok(Math.abs(scoreTimeForOffset(layout, scoreOffsetForTick(layout, tick)) - tick / 960) < 1e-8);
+  }
+  const insideHeader = scoreOffsetForTick(layout, 480, true) + 5;
+  assert.equal(scoreTimeForOffset(layout, insideHeader), .5);
 });

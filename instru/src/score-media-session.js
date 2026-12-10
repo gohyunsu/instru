@@ -53,6 +53,7 @@ export class ScoreMediaSession {
     this.playing = false;
     this.carrierGeneration = 0;
     this.lastReportedSecond = -1;
+    this.playbackRate = 1;
 
     if (this.session) {
       for (const [action, handler] of [
@@ -140,17 +141,18 @@ export class ScoreMediaSession {
     }
   }
 
-  updatePosition(position) {
+  updatePosition(position, playbackRate = this.playbackRate) {
     if (!this.session?.setPositionState || !this.duration) return;
     const safePosition = Math.max(0, Math.min(this.duration, position));
     const second = Math.floor(safePosition);
-    if (second === this.lastReportedSecond) return;
+    if (second === this.lastReportedSecond && playbackRate === this.playbackRate) return;
     this.lastReportedSecond = second;
+    this.playbackRate = playbackRate;
     try {
       this.session.setPositionState({
         duration: this.duration,
         position: safePosition,
-        playbackRate: 1,
+        playbackRate,
       });
     } catch {
       // Position display is optional; transport buttons still work.

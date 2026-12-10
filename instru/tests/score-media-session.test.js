@@ -56,6 +56,8 @@ test("media controls and carrier stay in sync with score transport", () => {
   assert.equal(session.playbackState, "playing");
   controls.updatePosition(13.4);
   assert.equal(positions.at(-1).position, 13.4);
+  controls.updatePosition(13.4, .75);
+  assert.equal(positions.at(-1).playbackRate, .75);
   handlers.get("pause")();
   assert.deepEqual(calls, ["pause"]);
 

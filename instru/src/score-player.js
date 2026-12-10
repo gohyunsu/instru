@@ -78,6 +78,7 @@ export class MuseScorePlayer {
     this.partGains = new Map();
     this.looping = true;
     this.playing = false;
+    this.playbackRate = 1;
     this.position = 0;
     this.startedAt = 0;
     this.nextEventIndex = 0;
@@ -163,16 +164,27 @@ export class MuseScorePlayer {
     }
     const duration = this.score?.duration ?? 0;
     if (!duration) return 0;
-    const elapsed = Math.max(0, this.context.currentTime - this.startedAt);
+    const elapsed = this.scoreElapsedAt(this.context.currentTime);
     const cycle = Math.min(Math.floor(elapsed / duration), this.stopAfterCycle);
     return clamp(elapsed - cycle * duration, 0, duration);
   }
 
   resetClock(position) {
-    this.startedAt = this.context.currentTime - position;
+    this.startedAt = this.context.currentTime - position / this.playbackRate;
     this.nextEventIndex = this.findEventIndex(position);
     this.nextCycle = 0;
     this.stopAfterCycle = this.looping ? Infinity : 0;
+  }
+
+  scoreElapsedAt(contextTime) {
+    return Math.max(0, contextTime - this.startedAt) * this.playbackRate;
+  }
+
+  setPlaybackRate(rate) {
+    if (!Number.isFinite(rate) || rate < 0.5 || rate > 1 || rate === this.playbackRate) return;
+    const position = this.currentPosition();
+    this.playbackRate = rate;
+    if (this.playing) this.seek(position);
   }
 
   findEventIndex(position) {
@@ -212,9 +224,9 @@ export class MuseScorePlayer {
     }
 
     const phrase = this.phrasing.get(event);
-    const onset = contextNow + event.startSeconds - position;
+    const onset = contextNow + (event.startSeconds - position) / this.playbackRate;
     const startAt = Math.max(contextNow + AUDIO_LEAD, onset);
-    const endAt = contextNow + eventEnd - position + (phrase?.release ?? 0);
+    const endAt = contextNow + (eventEnd - position) / this.playbackRate + (phrase?.release ?? 0);
     if (endAt - startAt < 0.005) return;
     const { attackEnd, releaseStart } = playbackEnvelope(startAt, endAt, phrase, onset < contextNow - 0.015);
     const oscillator = this.context.createOscillator();
@@ -260,7 +272,7 @@ export class MuseScorePlayer {
 
     const contextNow = this.context.currentTime;
     const { duration, events } = this.score;
-    const elapsed = Math.max(0, contextNow - this.startedAt);
+    const elapsed = this.scoreElapsedAt(contextNow);
     if (!duration || !events.length || elapsed >= (this.stopAfterCycle + 1) * duration) {
       this.finish();
       return;
@@ -271,7 +283,7 @@ export class MuseScorePlayer {
       this.nextCycle = playingCycle;
       this.nextEventIndex = this.findEventIndex(position);
     }
-    const horizon = elapsed + LOOK_AHEAD_SECONDS;
+    const horizon = elapsed + LOOK_AHEAD_SECONDS * this.playbackRate;
     while (this.nextCycle <= this.stopAfterCycle) {
       if (this.nextEventIndex >= events.length) {
         if (this.nextCycle === this.stopAfterCycle || (this.nextCycle + 1) * duration > horizon) break;
@@ -466,7 +478,7 @@ export class MuseScorePlayer {
     if (this.playing && enabled) {
       const contextNow = this.context.currentTime;
       const duration = this.score.duration;
-      const elapsed = Math.max(0, contextNow - this.startedAt);
+      const elapsed = this.scoreElapsedAt(contextNow);
       const activeCycle = Math.floor(elapsed / duration);
       // The scheduler may have passed notes in its lookahead window while
       // this part was muted. Restore only those notes; leave other parts alone.
@@ -486,7 +498,7 @@ export class MuseScorePlayer {
     this.stopAfterCycle = this.looping ? Infinity : 0;
     if (!this.playing || !this.score?.duration || !this.context) return;
     if (!this.looping) {
-      const cycle = Math.floor(Math.max(0, this.context.currentTime - this.startedAt) / this.score.duration);
+      const cycle = Math.floor(this.scoreElapsedAt(this.context.currentTime) / this.score.duration);
       this.stopAfterCycle = cycle;
       for (const node of this.nodes) {
         if (node.cycle > cycle) this.stopNode(node);

@@ -14,12 +14,12 @@ import { PianoKeyboard } from "./piano.js?v=piano-1";
 import { VerticalPitchGraph } from "./pitch-graph.js";
 import { PitchStabilizer } from "./pitch-stabilizer.js";
 import { measureIndexAtPosition } from "./score-lyrics.js";
-import { ScoreMediaSession } from "./score-media-session.js?v=media-1";
-import { LiveScoreNotation } from "./score-notation.js?v=rest-engraving-1";
+import { ScoreMediaSession } from "./score-media-session.js?v=practice-speed-1";
+import { LiveScoreNotation } from "./score-notation.js?v=practice-speed-1";
 import {
   decibelsToGain,
   MuseScorePlayer,
-} from "./score-player.js?v=phrasing-1";
+} from "./score-player.js?v=practice-speed-1";
 import { scoreDisplayTitle, scoreMatchesSearch } from "./score-titles.js?v=practice-data-1";
 import { preferredNotationPart } from "./score-preferences.js";
 import { normalizeScoreParts } from "./score-part-names.js?v=practice-data-1";
@@ -81,6 +81,7 @@ const elements = {
   scoreMeasureTotal: document.querySelector("#scoreMeasureTotal"),
   scorePlayButton: document.querySelector("#scorePlayButton"),
   scoreLoopButton: document.querySelector("#scoreLoopButton"),
+  scoreSpeed: document.querySelector("#scoreSpeed"),
   scoreProgress: document.querySelector("#scoreProgress"),
   playbackVisualizer: document.querySelector("#playbackVisualizer"),
   scoreCurrentTime: document.querySelector("#scoreCurrentTime"),
@@ -1052,7 +1053,7 @@ function handleScoreProgress(position, duration) {
   if (elements.scoreDuration.textContent !== total) elements.scoreDuration.textContent = total;
   const now = performance.now();
   if (!scorePlayer.playing || now - lastMediaStateAt >= 250) {
-    scoreMediaSession.updatePosition(position);
+    scoreMediaSession.updatePosition(position, scorePlayer.playbackRate);
     lastMediaStateAt = now;
   }
 }
@@ -1120,6 +1121,11 @@ elements.scoreImport.addEventListener("drop", async (event) => {
 });
 
 elements.scorePlayButton.addEventListener("click", toggleScorePlayback);
+elements.scoreSpeed.value = String(scorePlayer.playbackRate);
+elements.scoreSpeed.addEventListener("change", () => {
+  scorePlayer.setPlaybackRate(Number(elements.scoreSpeed.value));
+  scoreMediaSession.updatePosition(scorePlayer.currentPosition(), scorePlayer.playbackRate);
+});
 elements.scoreLoopButton.addEventListener("click", () => {
   const looping = !scorePlayer.looping;
   scorePlayer.setLooping(looping);

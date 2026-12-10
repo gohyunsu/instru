@@ -200,12 +200,31 @@ function keySignatureWidth(glyphCount) {
   return glyphCount ? Math.max(25, glyphCount * 9 + 5) : 0;
 }
 
-// Music time stays on a fixed quarter-note scale. Barline and signature room
-// shifts every later position equally, rather than shifting only the first note.
+function positionAlongStaff(score, position, reverse = false) {
+  const pixelsPerTick = (score?.pixelsPerQuarter ?? PIXELS_PER_QUARTER) / (score?.division || 480);
+  const points = score?.lyricLayout ?? [];
+  const source = reverse ? "offset" : "tick";
+  const target = reverse ? "tick" : "offset";
+  const scale = reverse ? 1 / pixelsPerTick : pixelsPerTick;
+  let lower = 0;
+  let upper = points.length;
+  while (lower < upper) {
+    const index = Math.floor((lower + upper) / 2);
+    if (points[index][source] <= position) lower = index + 1;
+    else upper = index;
+  }
+  const before = points[lower - 1];
+  const after = points[lower];
+  if (!before) return position * scale;
+  const slope = after ? (after[target] - before[target]) / (after[source] - before[source]) : scale;
+  return before[target] + (position - before[source]) * slope;
+}
+
+// Signature room moves every later position together. Denser lyric intervals
+// add spacing locally, with the same mapping for rendering and seeking.
 export function scoreOffsetForTick(score, tick, beforeBoundary = false) {
-  const division = score?.division || 480;
   const target = Math.max(0, Number(tick) || 0);
-  let offset = target / division * (score?.pixelsPerQuarter ?? PIXELS_PER_QUARTER);
+  let offset = positionAlongStaff(score, target);
   for (const measure of score?.measures ?? []) {
     if (!Number.isFinite(measure.startTick)) continue;
     if (measure.startTick > target ||
@@ -216,18 +235,17 @@ export function scoreOffsetForTick(score, tick, beforeBoundary = false) {
 }
 
 function scoreTickForOffset(score, offset) {
-  const pixelsPerTick = (score.pixelsPerQuarter ?? PIXELS_PER_QUARTER) / (score.division || 480);
   const target = Math.max(0, Number(offset) || 0);
   let headerWidth = 0;
   for (const measure of score.measures ?? []) {
     if (!Number.isFinite(measure.startTick)) continue;
-    const barlineOffset = measure.startTick * pixelsPerTick + headerWidth;
+    const barlineOffset = positionAlongStaff(score, measure.startTick) + headerWidth;
     if (target < barlineOffset) break;
     const afterHeader = barlineOffset + measureHeaderWidth(measure);
     if (target <= afterHeader) return measure.startTick;
     headerWidth += measureHeaderWidth(measure);
   }
-  return Math.max(0, (target - headerWidth) / pixelsPerTick);
+  return positionAlongStaff(score, Math.max(0, target - headerWidth), true);
 }
 
 export function keySignatureLabel(count) {
@@ -356,19 +374,26 @@ export function writtenAccidentals(notes, measures, ties) {
   return symbols;
 }
 
-export function lyricSpacing(score, lyrics) {
-  let pixels = PIXELS_PER_QUARTER;
+export function layoutForLyrics(score, lyrics) {
+  const points = [];
+  let padding = 0;
   const textWidth = (lyric) => Array.from(lyricTokenText(lyric)).length * 5.8;
   for (let index = 1; index < lyrics.length; index += 1) {
     const previous = lyrics[index - 1];
     const next = lyrics[index];
-    const beatDistance = (next.startTick - previous.startTick) / (score.division || 480);
-    if (beatDistance <= 0) continue;
-    const existingGap = scoreOffsetForTick(score, next.startTick) - scoreOffsetForTick(score, previous.startTick);
-    const measureGap = existingGap - beatDistance * PIXELS_PER_QUARTER;
-    pixels = Math.max(pixels, ((textWidth(previous) + textWidth(next)) / 2 + 5 - measureGap) / beatDistance);
+    const start = previous.startTick;
+    const end = next.startTick;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    const naturalGap = scoreOffsetForTick(score, end) - scoreOffsetForTick(score, start);
+    const added = Math.ceil((textWidth(previous) + textWidth(next)) / 2 + 5 - naturalGap);
+    if (added <= 0) continue;
+    if (points.at(-1)?.tick !== start) {
+      points.push({ tick: start, offset: positionAlongStaff(score, start) + padding });
+    }
+    padding += added;
+    points.push({ tick: end, offset: positionAlongStaff(score, end) + padding });
   }
-  return Math.min(196, Math.ceil(pixels));
+  return points;
 }
 
 export function lyricsForPart(score, partId) {
@@ -970,7 +995,7 @@ export class LiveScoreNotation {
       measures: measures.map((measure, index) => ({ ...measure, keyGlyphCount: keySignatures[index].length })),
     };
     this.partLyrics = lyricsForPart(this.score, this.partId);
-    this.timelineScore = { ...layoutScore, pixelsPerQuarter: lyricSpacing(layoutScore, this.partLyrics) };
+    this.timelineScore = { ...layoutScore, lyricLayout: layoutForLyrics(layoutScore, this.partLyrics) };
     const totalWidth =
       this.viewportWidth +
       this.offsetForTime(this.score.duration);
