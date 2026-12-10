@@ -14,6 +14,7 @@ import {
   scrollLeftForPosition,
   staffStepForNote,
   visibleEvents,
+  writtenKeySignatures,
 } from "../src/score-notation.js";
 
 test("preserves MuseScore tonal pitch spelling", () => {
@@ -156,4 +157,25 @@ test("places one lyric verse on the selected part timeline", () => {
     lyricsForPart(score, "s").map((lyric) => lyric.id),
     ["a"],
   );
+});
+
+test("shows key cancellations in the current clef and reserves room for them", () => {
+  const measures = [
+    { startTick: 0, keySignature: -2 },
+    { startTick: 1920, keySignature: null },
+    { startTick: 3840, keySignature: 3 },
+    { startTick: 5760, keySignature: 0 },
+    { startTick: 7680, keySignature: 0 },
+  ];
+  const glyphs = writtenKeySignatures(measures, "treble-8vb", [
+    { startTick: 3840, clef: "bass" },
+  ]);
+  assert.deepEqual(glyphs.map((key) => key.map(({ symbol }) => symbol).join("")), [
+    "♭♭", "", "♮♮♯♯♯", "♮♮♮", "",
+  ]);
+  assert.deepEqual(glyphs[3].map(({ step }) => step), [6, 3, 7]);
+  const score = { measures: measures.map((measure, index) => ({
+    ...measure, keyGlyphCount: glyphs[index].length,
+  })) };
+  assert.equal(scoreOffsetForTick(score, 5760) - scoreOffsetForTick(score, 5760, true), 44);
 });

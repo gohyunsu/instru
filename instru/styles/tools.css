@@ -1086,7 +1086,16 @@ button:focus-visible {
 }
 
 .notation-measure-number {
-  font-size: 8px;
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.notation-meter {
+  fill: var(--notation-ink);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1104,7 +1113,7 @@ button:focus-visible {
 }
 
 .notation-measure-line {
-  stroke: var(--notation-line);
+  stroke: color-mix(in srgb, var(--notation-ink) 54%, var(--notation-paper));
   stroke-width: 1;
 }
 
@@ -1559,11 +1568,6 @@ button:focus-visible {
 .notation-tuplet,
 .notation-tempo,
 .notation-dynamic { fill: var(--notation-ink); }
-
-.notation-rest {
-  font-family: "Bravura", "Noto Music", "Segoe UI Symbol", serif;
-  font-size: 24px;
-}
 
 .notation-tuplet,
 .notation-tempo,

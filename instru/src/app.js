@@ -15,7 +15,7 @@ import { VerticalPitchGraph } from "./pitch-graph.js";
 import { PitchStabilizer } from "./pitch-stabilizer.js";
 import { measureIndexAtPosition } from "./score-lyrics.js";
 import { ScoreMediaSession } from "./score-media-session.js?v=media-1";
-import { LiveScoreNotation } from "./score-notation.js?v=written-notation-6";
+import { LiveScoreNotation } from "./score-notation.js?v=rest-engraving-1";
 import {
   decibelsToGain,
   MuseScorePlayer,
