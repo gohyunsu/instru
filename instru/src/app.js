@@ -18,14 +18,14 @@ import { ScoreMediaSession } from "./score-media-session.js?v=practice-speed-1";
 import { LiveScoreNotation } from "./score-notation.js?v=practice-speed-1";
 import {
   decibelsToGain,
+  MAX_PART_DECIBELS,
   MuseScorePlayer,
-} from "./score-player.js?v=practice-speed-1";
+} from "./score-player.js?v=part-volume-1";
 import { scoreDisplayTitle, scoreMatchesSearch } from "./score-titles.js?v=practice-data-1";
 import { preferredNotationPart } from "./score-preferences.js";
 import { normalizeScoreParts } from "./score-part-names.js?v=practice-data-1";
 
 const PART_VOLUME_MIN_DB = -15;
-const PART_VOLUME_MAX_DB = 10;
 const PRACTICE_SCORE_SLUGS = ["disney-medley", "englishman-in-new-york"];
 
 function practiceRank(score) {
@@ -771,6 +771,10 @@ function renderScore(parsedScore) {
   state.selectedPartId = null;
   configureMeasureNavigation(score);
   scorePlayer.load(score);
+  const initialPart = preferredNotationPart(score);
+  if (initialPart) {
+    scorePlayer.setPartVolume(initialPart.id, decibelsToGain(MAX_PART_DECIBELS));
+  }
   elements.scoreTitle.textContent = scoreDisplayTitle(score.sourceName, score.title);
   if (state.mode === "score") {
     scoreMediaSession.setScore(elements.scoreTitle.textContent, score.duration);
@@ -804,16 +808,15 @@ function renderScore(parsedScore) {
     input.className = "part-volume";
     input.type = "range";
     input.min = String(PART_VOLUME_MIN_DB);
-    input.max = String(PART_VOLUME_MAX_DB);
+    input.max = String(MAX_PART_DECIBELS);
     input.step = "1";
-    input.value = "0";
+    input.value = String(part.id === initialPart?.id ? MAX_PART_DECIBELS : 0);
     input.setAttribute("aria-label", `${part.name} volume`);
-    input.setAttribute("aria-valuetext", "0 dB");
     output.className = "part-volume-value";
     output.setAttribute("for", input.id);
-    output.textContent = "0 dB";
     bindPartControl(button, part, input, output);
     row.append(select, input, output, button);
+    updatePartMixerControl(button, input, output);
     elements.partList.append(row);
   }
 
@@ -822,7 +825,6 @@ function renderScore(parsedScore) {
   elements.scorePlayerPanel.hidden = false;
   elements.liveScorePanel.hidden = true;
   scoreNotation.setScore(score);
-  const initialPart = preferredNotationPart(score);
   if (initialPart) {
     setScorePart(initialPart.id);
   }

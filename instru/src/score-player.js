@@ -4,7 +4,7 @@ const SCHEDULE_INTERVAL_MS = 50;
 const LOOK_AHEAD_SECONDS = 1.2;
 const AUDIO_LEAD = 0.006;
 export const SCORE_MASTER_GAIN = 0.32;
-export const MAX_PART_DECIBELS = 10;
+export const MAX_PART_DECIBELS = 15;
 
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
