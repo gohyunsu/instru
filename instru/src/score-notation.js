@@ -12,6 +12,9 @@ const PIXELS_PER_SECOND = 76;
 const PIXELS_PER_QUARTER = 72;
 const EDGE_INSET = 48;
 const MEASURE_ENTRY_OFFSET = 12;
+const CLEF_CHANGE_WIDTH = 48;
+const CLEF_CHANGE_INSET = 8;
+const SAME_TICK_TOLERANCE = 1e-6;
 
 const LETTER_INDEX = {
   C: 0,
@@ -200,6 +203,18 @@ function keySignatureWidth(glyphCount) {
   return glyphCount ? Math.max(25, glyphCount * 9 + 5) : 0;
 }
 
+export function scoreLayoutBoundaries(measures, clefChanges = []) {
+  const widths = new Map();
+  for (const measure of measures) {
+    if (Number.isFinite(measure.startTick)) widths.set(measure.startTick, measureHeaderWidth(measure));
+  }
+  for (const startTick of new Set(clefChanges.map((change) => change.startTick))) {
+    if (Number.isFinite(startTick)) widths.set(startTick, (widths.get(startTick) ?? 0) + CLEF_CHANGE_WIDTH);
+  }
+  return [...widths].sort(([left], [right]) => left - right)
+    .map(([startTick, width]) => ({ startTick, width }));
+}
+
 function positionAlongStaff(score, position, reverse = false) {
   const pixelsPerTick = (score?.pixelsPerQuarter ?? PIXELS_PER_QUARTER) / (score?.division || 480);
   const points = score?.lyricLayout ?? [];
@@ -220,16 +235,16 @@ function positionAlongStaff(score, position, reverse = false) {
   return before[target] + (position - before[source]) * slope;
 }
 
-// Signature room moves every later position together. Denser lyric intervals
+// Space for signatures and clef changes moves every later position together. Dense lyric intervals
 // add spacing locally, with the same mapping for rendering and seeking.
 export function scoreOffsetForTick(score, tick, beforeBoundary = false) {
   const target = Math.max(0, Number(tick) || 0);
   let offset = positionAlongStaff(score, target);
-  for (const measure of score?.measures ?? []) {
-    if (!Number.isFinite(measure.startTick)) continue;
-    if (measure.startTick > target ||
-        (beforeBoundary && measure.startTick === target)) break;
-    offset += measureHeaderWidth(measure);
+  const boundaries = score?.layoutBoundaries ?? scoreLayoutBoundaries(score?.measures ?? []);
+  for (const { startTick, width } of boundaries) {
+    const difference = startTick - target;
+    if (difference > SAME_TICK_TOLERANCE || (beforeBoundary && Math.abs(difference) <= SAME_TICK_TOLERANCE)) break;
+    offset += width;
   }
   return offset;
 }
@@ -237,13 +252,12 @@ export function scoreOffsetForTick(score, tick, beforeBoundary = false) {
 function scoreTickForOffset(score, offset) {
   const target = Math.max(0, Number(offset) || 0);
   let headerWidth = 0;
-  for (const measure of score.measures ?? []) {
-    if (!Number.isFinite(measure.startTick)) continue;
-    const barlineOffset = positionAlongStaff(score, measure.startTick) + headerWidth;
-    if (target < barlineOffset) break;
-    const afterHeader = barlineOffset + measureHeaderWidth(measure);
-    if (target <= afterHeader) return measure.startTick;
-    headerWidth += measureHeaderWidth(measure);
+  const boundaries = score.layoutBoundaries ?? scoreLayoutBoundaries(score.measures ?? []);
+  for (const { startTick, width } of boundaries) {
+    const beforeHeader = positionAlongStaff(score, startTick) + headerWidth;
+    if (target < beforeHeader) break;
+    if (target <= beforeHeader + width) return startTick;
+    headerWidth += width;
   }
   return positionAlongStaff(score, Math.max(0, target - headerWidth), true);
 }
@@ -334,6 +348,7 @@ export function writtenBeamGroups(notes, measures, division) {
       const previous = group.at(-1);
       const measureStart = measures[note.measureIndex]?.startTick ?? 0;
       if (previous && (note.beamMode === "begin" || previous.measureIndex !== note.measureIndex ||
+        previous.clef !== note.clef ||
         Math.abs(previous.startTick + previous.durationTicks - note.startTick) > 0.001 ||
         (!["mid", "end"].includes(note.beamMode) &&
           Math.floor((note.startTick - measureStart) / beat + 1e-8) !==
@@ -986,10 +1001,14 @@ export class LiveScoreNotation {
     const clefChanges = (written?.marks ?? [])
       .filter((mark) => mark.type === "clef" && mark.partId === this.partId)
       .sort((left, right) => left.startTick - right.startTick);
+    const clefChangeTicks = new Set(clefChanges.map(({ startTick }) => startTick));
     const keySignatures = writtenKeySignatures(measures, clef, clefChanges);
+    const layoutMeasures = measures.map((measure, index) => ({
+      ...measure, keyGlyphCount: keySignatures[index].length,
+    }));
     const layoutScore = {
       ...this.score,
-      measures: measures.map((measure, index) => ({ ...measure, keyGlyphCount: keySignatures[index].length })),
+      layoutBoundaries: scoreLayoutBoundaries(layoutMeasures, clefChanges),
     };
     this.partLyrics = lyricsForPart(this.score, this.partId);
     this.timelineScore = { ...layoutScore, lyricLayout: layoutForLyrics(layoutScore, this.partLyrics) };
@@ -1055,7 +1074,8 @@ export class LiveScoreNotation {
           measure.number,
         ),
       );
-      let headerX = x + 12;
+      const signaturesX = x + MEASURE_ENTRY_OFFSET + (clefChangeTicks.has(measure.startTick) ? CLEF_CHANGE_WIDTH : 0);
+      let headerX = signaturesX;
       if (keySignatures[index].length) {
         for (const { step, symbol } of keySignatures[index]) {
           group.append(createSvgElement("text", {
@@ -1064,7 +1084,7 @@ export class LiveScoreNotation {
           }, symbol));
           headerX += 9;
         }
-        headerX = x + 12 + keySignatureWidth(keySignatures[index].length);
+        headerX = signaturesX + keySignatureWidth(keySignatures[index].length);
       }
       if (measure.timeSignature) {
         for (const [index, number] of measure.timeSignature.split("/").entries()) {
@@ -1130,7 +1150,7 @@ export class LiveScoreNotation {
       }
       for (const mark of written.marks) {
         if (mark.partId && mark.partId !== this.partId) continue;
-        const x = this.xForTick(mark.startTick, mark.type === "barline");
+        const x = this.xForTick(mark.startTick, mark.type === "barline" || mark.type === "clef");
         if (mark.type === "barline") {
           for (const [offset, width] of [[-3, 1], [0, mark.subtype === "end" ? 3 : 1]]) {
             group.append(createSvgElement("line", {
@@ -1139,7 +1159,11 @@ export class LiveScoreNotation {
             }));
           }
         } else if (mark.type === "clef") {
-          this.renderClef(group, mark.clef, x - 11, staffTop, staffBottom);
+          const change = createSvgElement("g", {
+            class: "notation-clef-change", "data-start-tick": mark.startTick,
+          });
+          this.renderClef(change, mark.clef, x + CLEF_CHANGE_INSET, staffTop, staffBottom);
+          group.append(change);
         } else if (mark.type === "hairpin") {
           const end = this.xForTick(mark.endTick, true);
           const y = staffBottom + 31;

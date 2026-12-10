@@ -8,6 +8,7 @@ import {
   measureHeaderWidth,
   noteSpelling,
   positionForScrollLeft,
+  scoreLayoutBoundaries,
   scoreOffsetForTime,
   scoreOffsetForTick,
   scoreTimeForOffset,
@@ -114,6 +115,35 @@ test("keeps note spacing proportional to beats across barlines and meter changes
   assert.equal(scoreOffsetForTick(score, 3600) - scoreOffsetForTick(score, 3360), 36);
   assert.equal(scoreTimeForOffset(score, scoreOffsetForTick(score, 2400)), 2.5);
   assert.equal(scoreTimeForOffset(score, scoreOffsetForTick(score, 1920, true) + 20), 2);
+});
+
+test("reserves horizontal space for a clef at a barline and between beats", () => {
+  const measures = [
+    { startTick: 0, timeSignature: "4/4" },
+    { startTick: 1920, timeSignature: "3/4", keySignature: -1 },
+  ];
+  const score = {
+    division: 480,
+    duration: 4,
+    tempoMap: [{ tick: 0, bpm: 120, seconds: 0 }],
+    measures,
+    layoutBoundaries: scoreLayoutBoundaries(measures, [
+      { startTick: 1920, clef: "bass" },
+      { startTick: 2160, clef: "treble-8vb" },
+    ]),
+  };
+
+  for (const [tick, signatureWidth] of [[1920, measureHeaderWidth(measures[1])], [2160, 0]]) {
+    const before = scoreOffsetForTick(score, tick, true);
+    const after = scoreOffsetForTick(score, tick);
+    assert.equal(after - before, signatureWidth + 48);
+    assert.equal(scoreTimeForOffset(score, before + 15), tick / 960);
+    assert.equal(scoreOffsetForTime(score, tick / 960), after);
+  }
+  for (const tick of [1800, 2040, 2280, 2880]) {
+    assert.equal(scoreTimeForOffset(score, scoreOffsetForTick(score, tick)), tick / 960);
+  }
+  assert.equal(scoreOffsetForTick(score, 2640) - scoreOffsetForTick(score, 2160), 72);
 });
 
 test("places one lyric verse on the selected part timeline", () => {
