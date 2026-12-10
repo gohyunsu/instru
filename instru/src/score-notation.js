@@ -592,7 +592,7 @@ export class LiveScoreNotation {
 
   timeForPointer(clientX) {
     const rect = this.container.getBoundingClientRect();
-    const offset = this.container.scrollLeft + clientX - rect.left -
+    const offset = this.container.scrollLeft + clientX - rect.left - this.container.clientLeft -
       this.viewportWidth / 2;
     let nearest = null;
     let distance = 12;
@@ -979,10 +979,7 @@ export class LiveScoreNotation {
       return;
     }
 
-    this.viewportWidth = Math.max(
-      280,
-      Math.round(this.container.clientWidth || 360),
-    );
+    this.viewportWidth = this.container.clientWidth || 360;
     const clef = this.clefs.get(this.partId) ?? "treble";
     const measures = this.score.measures ?? [];
     const written = this.score.notation;

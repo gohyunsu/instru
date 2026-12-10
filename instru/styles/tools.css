@@ -32,13 +32,11 @@
 }
 
 html {
-  min-width: 320px;
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
 }
 
 body {
-  min-width: 320px;
   min-height: 100vh;
   min-height: 100dvh;
   margin: 0;
