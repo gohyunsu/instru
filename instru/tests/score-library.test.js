@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
 import { scoreDisplayTitle, scoreMatchesSearch } from "../src/score-titles.js";
+import { normalizeScoreParts } from "../src/score-part-names.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(readFileSync(join(root, "assets/scores/index.json"), "utf8"));
@@ -20,6 +21,26 @@ test("public practice data and visible titles follow one convention", () => {
     const practice = JSON.parse(readFileSync(join(root, score.path), "utf8"));
     assert.equal(practice.title, score.name);
     assert.ok(practice.parts.length && practice.events.length && practice.measures.length);
+  }
+});
+
+test("the library shows consistent voice names, order, and playable parts for every score", () => {
+  const standard = ["Soprano", "Alto", "Tenor", "Baritone", "Bass"];
+  const arrangements = new Map([
+    ["candy.mscz", [...standard, "Percussion"]],
+    ["disney-medley.mscz", ["Soprano 1", "Soprano 2", "Tenor", "Baritone", "Bass", "Percussion"]],
+    ["heal-the-world.mscz", ["Solos", "Harmony", ...standard]],
+    ["moana-medley.mscz", [...standard, "Percussion"]],
+    ["mood-indigo.mscz", [...standard, "Soprano Saxophone"]],
+    ["the-girl-from-ipanema.mscz", Array.from({ length: 6 }, (_, index) => `Voice ${index + 1}`)],
+  ]);
+  for (const entry of manifest.scores) {
+    const score = JSON.parse(readFileSync(join(root, entry.path), "utf8"));
+    const parts = normalizeScoreParts(
+      score.parts.filter((part) => !part.isPercussion && !part.notationOnly), score.sourceName,
+    );
+    assert.deepEqual(parts.map((part) => part.name), arrangements.get(entry.fileName) ?? standard, entry.name);
+    assert.deepEqual(new Set(parts.map((part) => part.id)), new Set(score.events.map((event) => event.partId)), entry.name);
   }
 });
 

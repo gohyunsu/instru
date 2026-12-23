@@ -130,7 +130,7 @@ export function secondsToTick(seconds, tempoMap, division) {
 }
 
 export function isPercussionPartName(name, instrumentId = "") {
-  return /\b(percussion|drums?|drumset|drum kit)\b|타악|드럼/i.test(
+  return /\b(percussion|drums?|drumset|drum kit)\b|타악|드럼|퍼커션/i.test(
     `${name} ${instrumentId}`,
   );
 }
@@ -205,24 +205,27 @@ function parseParts(scoreElement, staffElements) {
       childText(instrument, "trackName") ||
       instrumentId ||
       `Part ${partIndex + 1}`;
+    const scoreStaffs = staffIds.map((id) =>
+      staffElements.find((staff) => staff.getAttribute("id") === id),
+    ).filter(Boolean);
+    const staffGroups = partStaffs.map((staff) =>
+      directChild(staff, "StaffType")?.getAttribute("group"),
+    );
+    const hasDrumInstrument = isPercussionPartName("", instrumentId) ||
+      childText(instrument, "useDrumset") === "1" || staffGroups.includes("percussion");
+    const hasPercussionLabel = isPercussionPartName(rawName);
+    // A pitched part with lyrics may belong to the vocal percussion singer.
+    const isVocalPercussion = hasPercussionLabel && staffGroups.includes("pitched") &&
+      scoreStaffs.some((staff) => staff.getElementsByTagName("Lyrics").length > 0);
 
     return {
       id: `part-${partIndex + 1}`,
       name: rawName.replace(/^.*\./, "").replaceAll("_", " "),
       staffIds,
       clef:
-        staffIds
-          .map((staffId) =>
-            staffClef(
-              staffElements.find(
-                (staff) => staff.getAttribute("id") === staffId,
-              ),
-            ),
-          )
+        scoreStaffs.map(staffClef)
           .find(Boolean) ?? partStaffs.map((staff) => clefForType(childText(staff, "defaultClef"))).find(Boolean) ?? null,
-      isPercussion:
-        isPercussionPartName(rawName, instrumentId) ||
-        childText(instrument, "useDrumset") === "1",
+      isPercussion: hasDrumInstrument || (hasPercussionLabel && !isVocalPercussion),
     };
   });
 }

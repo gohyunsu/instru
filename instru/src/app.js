@@ -9,7 +9,7 @@ import {
   midiToFrequency,
   midiToNote,
 } from "./music.js";
-import { readMuseScoreFile } from "./musescore-parser.js?v=written-notation-6";
+import { readMuseScoreFile } from "./musescore-parser.js?v=vocal-percussion-1";
 import { PianoKeyboard } from "./piano.js?v=piano-1";
 import { VerticalPitchGraph } from "./pitch-graph.js";
 import { PitchStabilizer } from "./pitch-stabilizer.js";

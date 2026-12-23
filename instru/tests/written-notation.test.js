@@ -26,6 +26,26 @@ const chord = (duration, pitch, tpc, more = [], noteExtras = []) =>
   e("Chord", [e("durationType", duration), ...more, e("Note", [e("pitch", String(pitch)), e("tpc", String(tpc)), ...noteExtras])]);
 const spanner = (type, markers) => e("Spanner", markers, { type });
 
+test("keeps a pitched percussion singer playable while hiding unpitched drums", () => {
+  const part = (id, group, instrument) => e("Part", [
+    e("Staff", [e("StaffType", [], { group })], { id }),
+    e("Instrument", [e("longName", "Percussion"), e("instrumentId", instrument)]),
+  ]);
+  const staff = (id, pitch) => e("Staff", [
+    e("Measure", [e("voice", [chord("quarter", pitch, 14, [e("Lyrics", [e("text", "do")])])])]),
+  ], { id });
+  const score = e("museScore", [e("Score", [
+    part("1", "pitched", "keyboard.piano"),
+    part("2", "percussion", "drum.group.set"),
+    staff("1", 60), staff("2", 38),
+  ])]);
+  const parsed = parseMuseScoreDocument(score);
+  assert.deepEqual(parsed.parts.map((part) => part.isPercussion), [false, true]);
+  assert.deepEqual(parsed.events.map((event) => event.partId), ["part-1"]);
+  assert.deepEqual(parsed.lyrics.map((lyric) => lyric.partId), ["part-1"]);
+  assert.equal(parsed.notation.notes.length, 2);
+});
+
 test("retains both written tie notes but plays the combined duration", () => {
   const score = e("museScore", [
     e("Score", [
