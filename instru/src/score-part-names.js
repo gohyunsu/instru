@@ -53,10 +53,12 @@ export function normalizeScoreParts(parts = [], sourceName = "") {
   for (const name of names) totals.set(name, (totals.get(name) ?? 0) + 1);
   const seen = new Map();
 
-  return parts.map((part, index) => {
+  const normalized = parts.map((part, index) => {
     const name = names[index];
     const next = (seen.get(name) ?? 0) + 1;
     seen.set(name, next);
     return { ...part, name: totals.get(name) > 1 ? `${name} ${next}` : name };
   });
+  const isPercussion = (part) => /^Percussion(?: \d+)?$/i.test(part.name);
+  return normalized.sort((left, right) => Number(isPercussion(left)) - Number(isPercussion(right)));
 }

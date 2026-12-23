@@ -61,10 +61,11 @@ test("Mood Indigo keeps its saxophone distinct from the soprano voice", () => {
   );
 });
 
-test("Moana Medley displays the pitched percussion singer under the original role name", () => {
-  assert.deepEqual(
-    normalizeScoreParts(parts(["Soprano", "Alto", "Tenor", "바리톤", "퍼커션", "Bass"]), "moana-medley.mscz")
-      .map((part) => part.name),
-    ["Soprano", "Alto", "Tenor", "Baritone", "Percussion", "Bass"],
-  );
+test("Moana Medley displays the pitched percussion singer after Bass", () => {
+  const original = parts(["Soprano", "Alto", "Tenor", "바리톤", "퍼커션", "Bass"]);
+  const normalized = normalizeScoreParts(original, "moana-medley.mscz");
+  assert.deepEqual(normalized.map((part) => part.name),
+    ["Soprano", "Alto", "Tenor", "Baritone", "Bass", "Percussion"]);
+  assert.deepEqual(normalized.map((part) => part.id),
+    ["part-1", "part-2", "part-3", "part-4", "part-6", "part-5"]);
 });

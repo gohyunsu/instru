@@ -23,7 +23,7 @@ import {
 } from "./score-player.js?v=score-transport-1";
 import { scoreDisplayTitle, scoreMatchesSearch } from "./score-titles.js?v=moana-medley-1";
 import { preferredNotationPart } from "./score-preferences.js";
-import { normalizeScoreParts } from "./score-part-names.js?v=moana-medley-2";
+import { normalizeScoreParts } from "./score-part-names.js?v=percussion-order-1";
 
 const PART_VOLUME_MIN_DB = -15;
 const PRACTICE_SCORE_SLUGS = ["disney-medley", "englishman-in-new-york", "moana-medley"];
