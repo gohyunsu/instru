@@ -26,7 +26,7 @@ import { preferredNotationPart } from "./score-preferences.js";
 import { normalizeScoreParts } from "./score-part-names.js?v=moana-medley-2";
 
 const PART_VOLUME_MIN_DB = -15;
-const PRACTICE_SCORE_SLUGS = ["disney-medley", "englishman-in-new-york"];
+const PRACTICE_SCORE_SLUGS = ["disney-medley", "englishman-in-new-york", "moana-medley"];
 
 function practiceRank(score) {
   const slug = String(score.fileName ?? "")
