@@ -85,6 +85,13 @@
       "size": 950655
     },
     {
+      "name": "Moana Medley",
+      "fileName": "moana-medley.mscz",
+      "path": "assets/scores/moana-medley.json",
+      "format": "json",
+      "size": 2090298
+    },
+    {
       "name": "Mood Indigo",
       "fileName": "mood-indigo.mscz",
       "path": "assets/scores/mood-indigo.json",

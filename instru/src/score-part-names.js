@@ -38,6 +38,7 @@ export function normalizeScoreParts(parts = [], sourceName = "") {
   const fileName = String(sourceName).split(/[\\/]/).pop().toLowerCase();
   const loveYourself = fileName === "love-yourself.mscz" || fileName === "love-yourself.mscx";
   const ipanema = fileName === "the-girl-from-ipanema.mscz" || fileName === "the-girl-from-ipanema.mscx";
+  const moana = fileName === "moana-medley.mscz" || fileName === "moana-medley.mscx";
   const shortNames = parts.map((part) => String(part.name ?? "").trim().toUpperCase());
   const isSatbb = loveYourself && shortNames.join(",") === "S,A,T,B,B";
   const unlabeledVoices = ipanema && parts.length === 6 &&
@@ -46,6 +47,8 @@ export function normalizeScoreParts(parts = [], sourceName = "") {
   const names = parts.map((part, index) => {
     if (isSatbb) return ["Soprano", "Alto", "Tenor", "Baritone", "Bass"][index];
     if (unlabeledVoices) return `Voice ${index + 1}`;
+    // The score's pitched second baritone staff is assigned to the percussion singer.
+    if (moana && !part.isPercussion && part.name === "퍼커션") return "Baritone 2";
     return normalizedName(part);
   });
   const totals = new Map();

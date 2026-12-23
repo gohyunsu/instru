@@ -35,6 +35,8 @@ test("English titles and Korean song names find the same stored scores", () => {
     ["TRAFFIC LIGHT", "Traffic Light"],
     ["springday", "Spring Day"],
     ["잉글리시맨 인 뉴욕", "Englishman in New York"],
+    ["모아나", "Moana Medley"],
+    ["MOANA MEDLEY", "Moana Medley"],
   ];
   for (const [query, expected] of cases) {
     assert.deepEqual(
