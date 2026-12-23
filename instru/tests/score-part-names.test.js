@@ -61,10 +61,10 @@ test("Mood Indigo keeps its saxophone distinct from the soprano voice", () => {
   );
 });
 
-test("Moana Medley keeps the percussion singer's pitched baritone part distinct from drums", () => {
+test("Moana Medley displays the pitched percussion singer under the original role name", () => {
   assert.deepEqual(
     normalizeScoreParts(parts(["Soprano", "Alto", "Tenor", "바리톤", "퍼커션", "Bass"]), "moana-medley.mscz")
       .map((part) => part.name),
-    ["Soprano", "Alto", "Tenor", "Baritone", "Baritone 2", "Bass"],
+    ["Soprano", "Alto", "Tenor", "Baritone", "Percussion", "Bass"],
   );
 });
